@@ -112,6 +112,13 @@
     [0, 3, 6, 7, 4, 5, 8],
     [0, 1, 2, 5, 4, 3, 6, 7, 8]
   ];
+  const pipeAlternativeRoutes = {
+    3: [0, 3, 6, 7, 8],
+    4: [0, 1, 2, 5, 8],
+    5: [0, 3, 6, 7, 8],
+    6: [0, 1, 2, 5, 8],
+    7: [0, 3, 6, 7, 8]
+  };
   let pipeTiles = Array(9).fill(null);
   let pipeButtons = Array(9).fill(null);
   let pipeObstacles = new Set();
@@ -447,46 +454,51 @@
     pipeBarrier = null;
     routeElapsed = 0;
     const routeLayout = pipeRouteLayouts[Math.min(currentLevel - 1, pipeRouteLayouts.length - 1)];
-    const straightPathIndexes = [];
-    routeLayout.forEach((cellIndex, pathIndex) => {
-      if (pathIndex === 0 || pathIndex === routeLayout.length - 1) return;
-      const previousIndex = routeLayout[pathIndex - 1];
-      const nextIndex = routeLayout[pathIndex + 1];
-      const incoming = pipeOpposites[getPipeMovement(previousIndex, cellIndex)];
-      const outgoing = getPipeMovement(cellIndex, nextIndex);
-      if (pipeOpposites[incoming] === outgoing) straightPathIndexes.push(pathIndex);
+    const alternativeRoute = pipeAlternativeRoutes[currentLevel] || null;
+    const routePaths = alternativeRoute ? [routeLayout, alternativeRoute] : [routeLayout];
+    const requiredPortsByCell = new Map();
+    const routeOutgoingByCell = new Map();
+    for (const routePath of routePaths) {
+      routePath.forEach((cellIndex, pathIndex) => {
+        const previousIndex = pathIndex === 0 ? null : routePath[pathIndex - 1];
+        const nextIndex = pathIndex === routePath.length - 1 ? null : routePath[pathIndex + 1];
+        const incoming = previousIndex === null ? 'w' : pipeOpposites[getPipeMovement(previousIndex, cellIndex)];
+        const outgoing = nextIndex === null ? 'e' : getPipeMovement(cellIndex, nextIndex);
+        const requiredPorts = requiredPortsByCell.get(cellIndex) || new Set();
+        requiredPorts.add(incoming);
+        requiredPorts.add(outgoing);
+        requiredPortsByCell.set(cellIndex, requiredPorts);
+        if (!routeOutgoingByCell.has(cellIndex)) routeOutgoingByCell.set(cellIndex, outgoing);
+      });
+    }
+    const routeCells = [...requiredPortsByCell.keys()];
+    const straightRouteCells = routeCells.filter(cellIndex => {
+      const ports = [...requiredPortsByCell.get(cellIndex)];
+      return ports.length === 2 && pipeOpposites[ports[0]] === ports[1] && cellIndex !== 0 && cellIndex !== 8;
     });
-    const valvePathIndex = currentLevel >= 5 ? straightPathIndexes[0] : -1;
-    const crossoverPathIndex = currentLevel >= 7 ? straightPathIndexes[1] : -1;
-    let teePathIndex = currentLevel >= 3 ? Math.floor(routeLayout.length / 2) : -1;
-    if (teePathIndex === valvePathIndex || teePathIndex === crossoverPathIndex) {
-      teePathIndex = routeLayout.findIndex((_, pathIndex) => pathIndex > 0 && pathIndex < routeLayout.length - 1 && pathIndex !== valvePathIndex && pathIndex !== crossoverPathIndex);
+    const valveCellIndex = currentLevel >= 5 ? straightRouteCells.shift() ?? -1 : -1;
+    const crossoverCellIndex = currentLevel >= 7 ? straightRouteCells.shift() ?? -1 : -1;
+    const remainingSpecialCells = routeCells.filter(cellIndex => cellIndex !== 0 && cellIndex !== 8
+      && cellIndex !== valveCellIndex && cellIndex !== crossoverCellIndex && requiredPortsByCell.get(cellIndex).size === 2);
+    const leakCellIndex = currentLevel >= 4 ? remainingSpecialCells.shift() ?? -1 : -1;
+    const impellerCellIndex = currentLevel >= 6 ? remainingSpecialCells.shift() ?? -1 : -1;
+    const tensionTarget = currentLevel >= 2 ? Math.min(1 + Math.floor((currentLevel - 2) / 2), routeCells.length - 2) : 0;
+    const tensionCandidates = routeCells.filter(cellIndex => cellIndex !== 0 && cellIndex !== 8 && cellIndex !== crossoverCellIndex);
+    for (let index = tensionCandidates.length - 1; index > 0; index -= 1) {
+      const swapIndex = Math.floor(Math.random() * (index + 1));
+      [tensionCandidates[index], tensionCandidates[swapIndex]] = [tensionCandidates[swapIndex], tensionCandidates[index]];
     }
-    const remainingRouteIndexes = routeLayout
-      .map((_, pathIndex) => pathIndex)
-      .filter(pathIndex => pathIndex > 0 && pathIndex < routeLayout.length - 1
-        && pathIndex !== valvePathIndex && pathIndex !== crossoverPathIndex && pathIndex !== teePathIndex);
-    const leakPathIndex = currentLevel >= 4 ? remainingRouteIndexes.shift() ?? -1 : -1;
-    const impellerPathIndex = currentLevel >= 6 ? remainingRouteIndexes.shift() ?? -1 : -1;
-    const tensionTarget = currentLevel >= 2 ? Math.min(1 + Math.floor((currentLevel - 2) / 2), routeLayout.length - 2) : 0;
-    const tensionPathIndexes = [];
-    for (let pathIndex = 1; pathIndex < routeLayout.length - 1 && tensionPathIndexes.length < tensionTarget; pathIndex += 1) {
-      if (pathIndex !== crossoverPathIndex) tensionPathIndexes.push(pathIndex);
-    }
-    routeLayout.forEach((cellIndex, pathIndex) => {
-      const previousIndex = pathIndex === 0 ? null : routeLayout[pathIndex - 1];
-      const nextIndex = pathIndex === routeLayout.length - 1 ? null : routeLayout[pathIndex + 1];
-      const incoming = previousIndex === null ? 'w' : pipeOpposites[getPipeMovement(previousIndex, cellIndex)];
-      const outgoing = nextIndex === null ? 'e' : getPipeMovement(cellIndex, nextIndex);
-      const kind = pathIndex === valvePathIndex ? 'valve'
-        : pathIndex === crossoverPathIndex ? 'crossover'
-          : pathIndex === teePathIndex ? 'tee'
-            : pathIndex === leakPathIndex ? 'leak'
-              : pathIndex === impellerPathIndex ? 'impeller' : 'auto';
-      const tile = createPipeTile([incoming, outgoing], kind, outgoing);
+    const tensionCells = new Set(tensionCandidates.slice(0, tensionTarget));
+    routeCells.forEach(cellIndex => {
+      const requiredPorts = [...requiredPortsByCell.get(cellIndex)];
+      const kind = cellIndex === valveCellIndex ? 'valve'
+        : cellIndex === crossoverCellIndex ? 'crossover'
+          : cellIndex === leakCellIndex ? 'leak'
+            : cellIndex === impellerCellIndex ? 'impeller' : 'auto';
+      const tile = createPipeTile(requiredPorts, kind, routeOutgoingByCell.get(cellIndex));
       const scrambleTurns = 1 + Math.floor(Math.random() * 2);
       tile.rotation = (tile.solutionRotation - scrambleTurns + 4) % 4;
-      tile.tensioned = tensionPathIndexes.includes(pathIndex);
+      tile.tensioned = tensionCells.has(cellIndex);
       tile.leaking = kind === 'leak';
       pipeTiles[cellIndex] = tile;
     });
@@ -532,17 +544,18 @@
         tile.startLeaking = Boolean(tile.leaking);
       }
     });
-    const movableRouteTiles = routeLayout.length - (crossoverPathIndex >= 0 ? 1 : 0);
-    pipeTurnLimit = (movableRouteTiles + decoyCount) * 2 + tensionPathIndexes.length + (leakPathIndex >= 0 ? 1 : 0);
+    const movableRouteTiles = routeCells.filter(cellIndex => cellIndex !== crossoverCellIndex).length;
+    pipeTurnLimit = (movableRouteTiles + decoyCount) * 2 + tensionCells.size + (leakCellIndex >= 0 ? 1 : 0);
     pipeTurnsRemaining = pipeTurnLimit;
     pipePuzzleLevel.textContent = formatLevel(currentLevel);
     const challengeTypes = [];
     if (currentLevel >= 3) challengeTypes.push('tee junctions');
     if (currentLevel >= 5) challengeTypes.push('one-way valves');
     if (currentLevel >= 7) challengeTypes.push('isolated crossovers');
-    if (leakPathIndex >= 0) challengeTypes.push('a leaking coupling to seal');
-    if (impellerPathIndex >= 0) challengeTypes.push('an impeller that boosts flow');
-    if (tensionPathIndexes.length) challengeTypes.push('tension strings');
+    if (alternativeRoute) challengeTypes.push('two possible water routes');
+    if (leakCellIndex >= 0) challengeTypes.push('a leaking coupling to seal');
+    if (impellerCellIndex >= 0) challengeTypes.push('an impeller that boosts flow');
+    if (tensionCells.size) challengeTypes.push('tension strings');
     if (pipeBarrier) challengeTypes.push('a timed moving barrier');
     if (decoyCount) challengeTypes.push(`${decoyCount} dead-end decoys`);
     if (obstacleCount) challengeTypes.push(`${obstacleCount} fixed gear${obstacleCount > 1 ? 's' : ''}`);
