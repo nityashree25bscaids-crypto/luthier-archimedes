@@ -6,6 +6,7 @@
   const levelText = document.querySelector('#level');
   const timerText = document.querySelector('#timer');
   const timerStat = document.querySelector('#timer-stat');
+  const timerLabel = timerStat.querySelector('.stat-label');
   const bestText = document.querySelector('#best');
   const statusText = document.querySelector('#status');
   const screen = document.querySelector('#screen');
@@ -37,6 +38,8 @@
   const unlockedLevelKey = 'night-shift-unlocked-level';
   const soundMutedKey = 'night-shift-sound-muted';
   const levelDuration = 60;
+  const routeDuration = 45;
+  const routeBonusPerSecond = 20;
   const savedUnlockedLevel = Number(localStorage.getItem(unlockedLevelKey));
   const keys = new Set();
   const pointer = { left: false, right: false };
@@ -51,6 +54,7 @@
   let elapsed = 0;
   let currentLevel = highestUnlockedLevel;
   let levelRemaining = levelDuration;
+  let routeRemaining = routeDuration;
   let soundEnabled = localStorage.getItem(soundMutedKey) !== 'true';
   let audioContext = null;
   let hintRemaining = 0;
@@ -127,13 +131,15 @@
   }
 
   function updateLevelHud() {
-    const totalSeconds = Math.max(0, Math.ceil(levelRemaining));
+    const routing = state === 'puzzling' || state === 'puzzleFailed';
+    const totalSeconds = Math.max(0, Math.ceil(routing ? routeRemaining : levelRemaining));
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
     levelText.textContent = formatLevel(currentLevel);
+    timerLabel.textContent = routing ? 'ROUTE TIME' : 'TIME LEFT';
     if (totalSeconds !== displayedSecond) {
       timerText.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-      timerText.setAttribute('aria-label', `${minutes} minutes ${seconds} seconds remaining in level ${currentLevel}`);
+      timerText.setAttribute('aria-label', `${minutes} minutes ${seconds} seconds remaining ${routing ? 'to connect the route' : `in level ${currentLevel}`}`);
       displayedSecond = totalSeconds;
     }
     timerStat.classList.toggle('is-critical', totalSeconds <= 10);
@@ -238,7 +244,13 @@
   }
 
   function resetPipePuzzle() {
-    if (state !== 'puzzling') return;
+    if (state !== 'puzzling' && state !== 'puzzleFailed') return;
+    state = 'puzzling';
+    screenMode = 'pipePuzzle';
+    routeRemaining = routeDuration;
+    pipeReset.textContent = 'RESET';
+    setStatus('ROUTING');
+    updateLevelHud();
     pipeTiles.forEach(tile => {
       if (tile) tile.rotation = tile.startRotation;
     });
@@ -267,10 +279,10 @@
       button.setAttribute('aria-label', tile.type === 'crossover'
         ? `${role}Crossover fitting, horizontal and vertical channels stay separate.`
         : `${role}${tile.label} fitting, ports ${ports.join(' and ')}${valveFlow}. Activate to rotate.`);
-      button.disabled = pipeTurnsRemaining <= 0 || tile.type === 'crossover';
+      button.disabled = state !== 'puzzling' || pipeTurnsRemaining <= 0 || tile.type === 'crossover';
     });
     pipeTurns.textContent = `TURNS ${String(pipeTurnsRemaining).padStart(2, '0')}`;
-    pipeReset.disabled = pipeTurnsRemaining === pipeTurnLimit;
+    pipeReset.disabled = state === 'puzzling' && pipeTurnsRemaining === pipeTurnLimit;
     pipePuzzle.classList.toggle('is-low-turns', pipeTurnsRemaining <= 3);
     pipeProgress.textContent = `${connected.size} / ${pipeTiles.filter(Boolean).length} CONNECTED`;
     if (hasPipeConnection(connected)) {
@@ -976,10 +988,36 @@
     updateParticles(delta);
   }
 
+  function expirePipeRoute() {
+    if (state !== 'puzzling') return;
+    routeRemaining = 0;
+    state = 'puzzleFailed';
+    setStatus('ROUTE EXPIRED');
+    hideHint();
+    pipeFeedback.textContent = 'Time ran out. Retry the route for a fresh timer.';
+    pipeButtons.forEach(button => {
+      if (button) button.disabled = true;
+    });
+    pipeReset.textContent = 'TRY AGAIN';
+    pipeReset.disabled = false;
+    updateLevelHud();
+    playSound('hit');
+  }
+
+  function updatePipeTimer(delta) {
+    routeRemaining = Math.max(0, routeRemaining - delta);
+    if (routeRemaining <= 0.001) {
+      expirePipeRoute();
+      return;
+    }
+    updateLevelHud();
+  }
+
   function frame(time) {
     const delta = Math.min((time - (lastTime || time)) / 1000, 0.04);
     lastTime = time;
-    if (state === 'running') update(delta);
+    if (state === 'puzzling') updatePipeTimer(delta);
+    else if (state === 'running') update(delta);
     else if (state === 'over') updateParticles(delta);
     render(time);
     requestAnimationFrame(frame);
@@ -994,6 +1032,8 @@
     currentLevel = level;
     elapsed = (level - 1) * levelDuration;
     levelRemaining = levelDuration;
+    routeRemaining = routeDuration;
+    state = 'puzzling';
     displayedSecond = -1;
     updateLevelHud();
     spawnClock = 0;
@@ -1005,7 +1045,6 @@
       pump.flow = 0;
       pump.dragging = false;
     });
-    state = 'puzzling';
     screenMode = 'pipePuzzle';
     setStatus('ROUTING');
     hideHint();
@@ -1019,14 +1058,22 @@
 
   function completePipePuzzle() {
     if (state !== 'puzzling') return;
+    const routeBonus = Math.ceil(routeRemaining) * routeBonusPerSecond;
+    score += routeBonus;
+    scoreText.textContent = formatScore(score);
+    pulseScore();
+    showScorePopup(W / 2, H / 2, routeBonus);
+    burst(W / 2, H / 2, '#d7f47c', 18);
     state = 'running';
     screenMode = 'playing';
     pipePuzzle.hidden = true;
     setStatus('IN FLIGHT');
+    displayedSecond = -1;
+    updateLevelHud();
     pauseButton.disabled = false;
     pauseButton.setAttribute('aria-label', 'Pause game');
     registerComboAction();
-    showHint('Intake Q/E boosts drops. Filter R/F slows bolts; Pressure T/G doubles catches.', 5);
+    showHint(`Fast route! +${routeBonus} bonus points. Intake Q/E boosts drops; Filter R/F slows bolts.`, 5);
     playSound('clear');
   }
 
