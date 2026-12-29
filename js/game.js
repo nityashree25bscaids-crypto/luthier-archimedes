@@ -31,6 +31,7 @@
   let objects = [];
   let particles = [];
   const leakPoints = [260, 485, 710];
+  const pump = { x: 840, y: 314, radius: 36, angle: 0, dragging: false, lastPointerAngle: 0 };
   const player = { x: W / 2, y: H - 74, radius: 17, speed: 390, invulnerable: 0 };
 
   bestText.textContent = formatScore(best);
@@ -137,7 +138,8 @@
 
     drawPipe([[124, 167], [124, 177], [899, 177]], 13);
     drawPipe([[180, 177], [180, 202]], 10);
-    drawPipe([[840, 177], [840, 202]], 10);
+    drawPipe([[840, 177], [840, 278]], 10);
+    drawPipe([[840, 350], [840, 384], [795, 384]], 10);
     leakPoints.forEach((x, index) => {
       drawPipe([[x, 177], [x, 216], [x + 10, 216]], 8);
       ctx.save();
@@ -213,6 +215,44 @@
     ctx.font = '9px monospace';
     ctx.fillText('MAIN LINE  /  03', 179, 222);
     ctx.fillText('REPAIR BENCH', 123, 414);
+    ctx.fillText('PUMP / Q  E / DRAG', 789, 372);
+    ctx.restore();
+  }
+
+  function drawPump() {
+    ctx.save();
+    ctx.translate(pump.x, pump.y);
+    ctx.fillStyle = '#28312c';
+    ctx.beginPath();
+    ctx.arc(0, 0, 35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#9b8a68';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 31, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#c9b17d';
+    ctx.lineWidth = 5;
+    ctx.rotate(pump.angle);
+    for (let spoke = 0; spoke < 4; spoke += 1) {
+      ctx.save();
+      ctx.rotate(spoke * Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -26);
+      ctx.stroke();
+      ctx.fillStyle = '#d1bd8e';
+      ctx.fillRect(-5, -31, 10, 7);
+      ctx.restore();
+    }
+    ctx.fillStyle = '#d1bd8e';
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#38433d';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -325,6 +365,7 @@
 
   function render(time = 0) {
     drawBackground(time);
+    drawPump();
     for (const item of objects) drawObject(item);
     drawParticles();
     drawPlayer(time);
@@ -378,6 +419,8 @@
 
     const movingLeft = keys.has('ArrowLeft') || keys.has('a') || keys.has('A') || pointer.left;
     const movingRight = keys.has('ArrowRight') || keys.has('d') || keys.has('D') || pointer.right;
+    const pumpDirection = (keys.has('e') || keys.has('E') ? 1 : 0) - (keys.has('q') || keys.has('Q') ? 1 : 0);
+    pump.angle = (pump.angle + pumpDirection * 2.4 * delta) % (Math.PI * 2);
     player.x += ((movingRight ? 1 : 0) - (movingLeft ? 1 : 0)) * player.speed * delta;
     player.x = Math.max(25, Math.min(W - 25, player.x));
     player.invulnerable = Math.max(0, player.invulnerable - delta);
@@ -524,8 +567,42 @@
     keys.clear();
     pointer.left = false;
     pointer.right = false;
+    pump.dragging = false;
     if (state === 'running') togglePause();
   });
+
+  function getCanvasPoint(event) {
+    const bounds = canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - bounds.left) * W / bounds.width,
+      y: (event.clientY - bounds.top) * H / bounds.height
+    };
+  }
+
+  canvas.addEventListener('pointerdown', event => {
+    if (state !== 'running') return;
+    const point = getCanvasPoint(event);
+    if (Math.hypot(point.x - pump.x, point.y - pump.y) > pump.radius + 10) return;
+    event.preventDefault();
+    pump.dragging = true;
+    pump.lastPointerAngle = Math.atan2(point.y - pump.y, point.x - pump.x);
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (!pump.dragging) return;
+    const point = getCanvasPoint(event);
+    const pointerAngle = Math.atan2(point.y - pump.y, point.x - pump.x);
+    const angleDelta = Math.atan2(
+      Math.sin(pointerAngle - pump.lastPointerAngle),
+      Math.cos(pointerAngle - pump.lastPointerAngle)
+    );
+    pump.angle += angleDelta;
+    pump.lastPointerAngle = pointerAngle;
+  });
+  const stopPumpDrag = () => { pump.dragging = false; };
+  canvas.addEventListener('pointerup', stopPumpDrag);
+  canvas.addEventListener('pointercancel', stopPumpDrag);
+  canvas.addEventListener('lostpointercapture', stopPumpDrag);
 
   document.querySelectorAll('.direction-button').forEach(button => {
     const direction = button.dataset.direction;
