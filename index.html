@@ -46,8 +46,19 @@
               <div class="menu-options" id="menu-options">
                 <button class="menu-option" id="instructions-button" type="button"><span>01</span> INSTRUCTIONS <span aria-hidden="true">↗</span></button>
                 <button class="menu-option menu-exit" id="exit-button" type="button"><span>02</span> EXIT GAME <span aria-hidden="true">×</span></button>
+                <button class="menu-option" id="records-button" type="button"><span>03</span> RECORDS <span aria-hidden="true">↗</span></button>
               </div>
             </div>
+            <section class="records-panel" id="records-panel" aria-label="Achievements and leaderboard" hidden>
+              <div class="record-column">
+                <div class="record-heading"><span>BADGES</span><strong id="badge-count">0 / 6</strong></div>
+                <ul class="badge-list" id="badge-list"></ul>
+              </div>
+              <div class="record-column">
+                <div class="record-heading"><span>LOCAL LEADERBOARD</span><strong>TOP 5</strong></div>
+                <ol class="leaderboard-list" id="leaderboard-list"></ol>
+              </div>
+            </section>
             <div class="screen-foot"><span>FIELD NOTES</span><span>01 — 03</span></div>
           </section>
           <div class="pause-badge" id="pause-badge" hidden>PAUSED</div>

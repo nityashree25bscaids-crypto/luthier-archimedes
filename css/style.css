@@ -71,6 +71,29 @@ button { font: inherit; }
 .menu-option span:last-child { color: var(--lime); font-size: 13px; }
 .menu-option:hover { color: var(--lime); }
 .menu-option.menu-exit span:last-child { color: var(--orange); font-size: 17px; }
+.menu-options { flex-wrap: wrap; column-gap: 16px; row-gap: 4px; }
+.screen.is-records { justify-content: flex-start; padding-top: 4%; }
+.screen.is-records h1 { margin: 8px 0; font-size: 28px; }
+.screen.is-records p, .screen.is-records .screen-foot { display: none; }
+.records-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; width: min(100%, 560px); max-height: 235px; overflow: auto; }
+.records-panel[hidden] { display: none; }
+.record-column { min-width: 0; }
+.record-heading { display: flex; justify-content: space-between; gap: 8px; padding-bottom: 5px; border-bottom: 1px solid var(--line); color: var(--muted); font: 8px var(--mono); letter-spacing: .6px; }
+.record-heading strong { color: var(--lime); font-weight: 400; white-space: nowrap; }
+.badge-list, .leaderboard-list { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
+.badge-item, .leaderboard-item { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 6px; min-height: 27px; padding: 3px 4px; border: 1px solid rgba(215, 227, 216, .09); color: #78837c; }
+.badge-item.is-unlocked { border-color: rgba(215, 244, 124, .28); color: #d7e0d7; }
+.badge-icon { display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid currentColor; color: #7a837c; font: 9px var(--mono); }
+.badge-item.is-unlocked .badge-icon { color: var(--lime); }
+.badge-copy strong, .badge-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge-copy strong { font-size: 8px; font-weight: 500; }
+.badge-copy small { margin-top: 2px; color: var(--muted); font: 7px var(--mono); }
+.badge-state { color: var(--muted); font: 6px var(--mono); }
+.badge-item.is-unlocked .badge-state { color: var(--lime); }
+.leaderboard-item { grid-template-columns: 17px minmax(0, 1fr) auto; color: #d7e0d7; font: 8px var(--mono); }
+.leaderboard-rank { color: var(--orange); }
+.leaderboard-level { color: var(--muted); font-size: 7px; }
+.leaderboard-empty { padding: 8px 2px; color: var(--muted); font: 8px var(--mono); }
 .instructions-panel { display: grid; gap: 11px; margin: -7px 0 17px; color: #d3ddd4; font: 9px var(--mono); letter-spacing: .2px; }
 .instructions-panel[hidden] { display: none; }
 .instructions-panel > div { display: flex; align-items: center; gap: 8px; }
@@ -205,7 +228,20 @@ kbd { display: inline-grid; place-items: center; min-width: 17px; height: 18px; 
   .screen-kicker { font-size: 8px; }
   .menu-actions { gap: 7px; }
   .menu-options { gap: 16px; }
+  .menu-options { column-gap: 11px; row-gap: 3px; }
   .menu-option { font-size: 8px; }
+  .records-panel { gap: 7px; max-height: 112px; }
+  .screen.is-records { justify-content: flex-start; padding: 3% 5% 5%; }
+  .screen.is-records .screen-kicker { font-size: 7px; }
+  .screen.is-records h1 { margin: 3px 0; font-size: 20px; }
+  .screen.is-records .menu-actions { gap: 4px; }
+  .screen.is-records .primary-button { padding: 7px 10px; }
+  .record-heading { font-size: 6px; }
+  .badge-list, .leaderboard-list { gap: 2px; margin-top: 4px; }
+  .badge-item, .leaderboard-item { grid-template-columns: 15px minmax(0, 1fr) auto; gap: 3px; min-height: 22px; padding: 2px; }
+  .badge-icon { width: 14px; height: 14px; font-size: 7px; }
+  .badge-copy strong { font-size: 7px; }
+  .badge-copy small, .badge-state, .leaderboard-level { font-size: 6px; }
   .instructions-panel { gap: 7px; margin: -3px 0 10px; font-size: 8px; }
   .instructions-panel small { max-width: 235px; font-size: 8px; }
   .primary-button { padding: 10px 12px; gap: 15px; font-size: 9px; }

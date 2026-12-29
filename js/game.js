@@ -17,6 +17,11 @@
   const menuOptions = document.querySelector('#menu-options');
   const instructionsPanel = document.querySelector('#instructions-panel');
   const instructionsButton = document.querySelector('#instructions-button');
+  const recordsButton = document.querySelector('#records-button');
+  const recordsPanel = document.querySelector('#records-panel');
+  const badgeCount = document.querySelector('#badge-count');
+  const badgeList = document.querySelector('#badge-list');
+  const leaderboardList = document.querySelector('#leaderboard-list');
   const exitButton = document.querySelector('#exit-button');
   const pauseButton = document.querySelector('#pause-button');
   const restartButton = document.querySelector('#restart-button');
@@ -37,9 +42,24 @@
   const storageKey = 'night-shift-best';
   const unlockedLevelKey = 'night-shift-unlocked-level';
   const soundMutedKey = 'night-shift-sound-muted';
+  const achievementsKey = 'night-shift-achievements';
+  const leaderboardKey = 'night-shift-leaderboard';
   const levelDuration = 60;
   const routeDuration = 45;
   const routeBonusPerSecond = 20;
+  const achievementCatalog = [
+    { id: 'first-flow', icon: 'D', title: 'First Flow', description: 'Catch your first water drop.' },
+    { id: 'quick-fitter', icon: 'Q', title: 'Quick Fitter', description: 'Solve a route with 25 seconds left.' },
+    { id: 'combo-crew', icon: 'X', title: 'Combo Crew', description: 'Build a combo multiplier of x2.' },
+    { id: 'pipe-veteran', icon: '3', title: 'Bay Regular', description: 'Clear workshop level 3.' },
+    { id: 'workshop-ace', icon: '1K', title: 'Workshop Ace', description: 'Score at least 1,000 points.' },
+    { id: 'pipe-master', icon: '7', title: 'Pipe Master', description: 'Solve a level 7 route.' }
+  ];
+  const unlockedAchievements = new Set(readStoredArray(achievementsKey).filter(id => achievementCatalog.some(achievement => achievement.id === id)));
+  let leaderboardEntries = readStoredArray(leaderboardKey)
+    .filter(entry => entry && typeof entry === 'object' && !Array.isArray(entry))
+    .map(entry => ({ id: String(entry.id || ''), score: Number(entry.score), level: Number(entry.level), timestamp: Number(entry.timestamp) || 0 }))
+    .filter(entry => entry.id && Number.isFinite(entry.score) && Number.isFinite(entry.level));
   const savedUnlockedLevel = Number(localStorage.getItem(unlockedLevelKey));
   const keys = new Set();
   const pointer = { left: false, right: false };
@@ -49,6 +69,7 @@
   let comboCount = 0;
   let comboMultiplier = 1;
   let comboRemaining = 0;
+  let currentRunId = null;
   let best = Number(localStorage.getItem(storageKey)) || 0;
   let highestUnlockedLevel = Number.isInteger(savedUnlockedLevel) ? Math.max(1, savedUnlockedLevel) : 1;
   let elapsed = 0;
@@ -99,6 +120,7 @@
   updateComboHud();
   updateLevelHud();
   updateSoundButton();
+  renderRecords();
 
   function formatScore(value) {
     return String(Math.floor(value)).padStart(4, '0');
@@ -106,6 +128,75 @@
 
   function formatLevel(value) {
     return String(value).padStart(2, '0');
+  }
+
+  function readStoredArray(key) {
+    try {
+      const value = JSON.parse(localStorage.getItem(key) || '[]');
+      return Array.isArray(value) ? value : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function renderRecords() {
+    badgeCount.textContent = `${unlockedAchievements.size} / ${achievementCatalog.length}`;
+    badgeList.replaceChildren();
+    for (const achievement of achievementCatalog) {
+      const unlocked = unlockedAchievements.has(achievement.id);
+      const item = document.createElement('li');
+      item.className = `badge-item${unlocked ? ' is-unlocked' : ''}`;
+      item.innerHTML = `<span class="badge-icon" aria-hidden="true">${achievement.icon}</span><span class="badge-copy"><strong>${achievement.title}</strong><small>${achievement.description}</small></span><span class="badge-state">${unlocked ? 'EARNED' : 'LOCKED'}</span>`;
+      badgeList.appendChild(item);
+    }
+
+    leaderboardList.replaceChildren();
+    const rankedEntries = leaderboardEntries
+      .slice()
+      .sort((left, right) => right.score - left.score || right.level - left.level || right.timestamp - left.timestamp)
+      .slice(0, 5);
+    if (!rankedEntries.length) {
+      const empty = document.createElement('li');
+      empty.className = 'leaderboard-empty';
+      empty.textContent = 'No cleared runs yet.';
+      leaderboardList.appendChild(empty);
+      return;
+    }
+    rankedEntries.forEach((entry, index) => {
+      const item = document.createElement('li');
+      item.className = 'leaderboard-item';
+      item.innerHTML = `<span class="leaderboard-rank">${String(index + 1).padStart(2, '0')}</span><span>${formatScore(entry.score)}</span><strong class="leaderboard-level">LV ${formatLevel(entry.level)}</strong>`;
+      leaderboardList.appendChild(item);
+    });
+  }
+
+  function awardAchievement(id) {
+    if (unlockedAchievements.has(id)) return false;
+    if (!achievementCatalog.some(achievement => achievement.id === id)) return false;
+    unlockedAchievements.add(id);
+    localStorage.setItem(achievementsKey, JSON.stringify([...unlockedAchievements]));
+    renderRecords();
+    return true;
+  }
+
+  function checkScoreAchievements() {
+    if (score >= 1000) awardAchievement('workshop-ace');
+  }
+
+  function saveLeaderboardEntry() {
+    if (!currentRunId || score <= 0) return;
+    const existing = leaderboardEntries.find(entry => entry.id === currentRunId);
+    if (existing) {
+      existing.score = Math.max(existing.score, score);
+      existing.level = Math.max(existing.level, currentLevel);
+      existing.timestamp = Date.now();
+    } else {
+      leaderboardEntries.push({ id: currentRunId, score, level: currentLevel, timestamp: Date.now() });
+    }
+    leaderboardEntries.sort((left, right) => right.score - left.score || right.level - left.level || right.timestamp - left.timestamp);
+    leaderboardEntries = leaderboardEntries.slice(0, 5);
+    localStorage.setItem(leaderboardKey, JSON.stringify(leaderboardEntries));
+    renderRecords();
   }
 
   function updateComboHud() {
@@ -965,6 +1056,9 @@
           const points = 100 * pumpMultiplier * combo.multiplier;
           score += points;
           scoreText.textContent = formatScore(score);
+          awardAchievement('first-flow');
+          if (combo.multiplier >= 2) awardAchievement('combo-crew');
+          checkScoreAchievements();
           pulseScore();
           showScorePopup(item.x, item.y, points);
           burst(item.x, item.y, '#78d7df', 14, 'droplet');
@@ -1050,6 +1144,8 @@
     hideHint();
     screen.classList.add('is-hidden');
     screen.classList.remove('is-instructions');
+    screen.classList.remove('is-records');
+    recordsPanel.hidden = true;
     pauseBadge.hidden = true;
     pauseButton.disabled = true;
     pipePuzzle.hidden = false;
@@ -1061,6 +1157,9 @@
     const routeBonus = Math.ceil(routeRemaining) * routeBonusPerSecond;
     score += routeBonus;
     scoreText.textContent = formatScore(score);
+    if (routeRemaining >= 25) awardAchievement('quick-fitter');
+    if (currentLevel >= 7) awardAchievement('pipe-master');
+    checkScoreAchievements();
     pulseScore();
     showScorePopup(W / 2, H / 2, routeBonus);
     burst(W / 2, H / 2, '#d7f47c', 18);
@@ -1078,15 +1177,19 @@
   }
 
   function beginRun() {
+    currentRunId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     beginLevel(highestUnlockedLevel, true);
   }
 
   function restartCurrentLevel() {
+    if (state === 'over') currentRunId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     beginLevel(currentLevel, true);
   }
 
   function completeLevel() {
     if (state !== 'running') return;
+    if (currentLevel >= 3) awardAchievement('pipe-veteran');
+    saveLeaderboardEntry();
     state = 'levelComplete';
     screenMode = 'levelComplete';
     updateLevelHud();
@@ -1108,6 +1211,8 @@
     startButton.querySelector('span:first-child').textContent = `PLAY LEVEL ${formatLevel(currentLevel + 1)}`;
     menuOptions.hidden = true;
     instructionsPanel.hidden = true;
+    recordsPanel.hidden = true;
+    screen.classList.remove('is-records');
     screen.classList.remove('is-instructions');
     screen.classList.remove('is-hidden');
     pauseBadge.hidden = true;
@@ -1115,6 +1220,7 @@
 
   function endRun() {
     if (state !== 'running') return;
+    saveLeaderboardEntry();
     state = 'over';
     screenMode = 'gameover';
     setStatus('SHIFT ENDED');
@@ -1133,6 +1239,8 @@
     startButton.querySelector('span:first-child').textContent = 'RUN IT BACK';
     menuOptions.hidden = true;
     instructionsPanel.hidden = true;
+    recordsPanel.hidden = true;
+    screen.classList.remove('is-records');
     screen.classList.remove('is-instructions');
     screen.classList.remove('is-hidden');
     pauseBadge.hidden = true;
@@ -1142,6 +1250,8 @@
     state = 'ready';
     screenMode = 'menu';
     pipePuzzle.hidden = true;
+    recordsPanel.hidden = true;
+    screen.classList.remove('is-records');
     screen.classList.remove('is-instructions');
     setStatus('READY');
     screenKicker.textContent = 'WORKSHOP SESSION / 01';
@@ -1155,6 +1265,8 @@
 
   function showInstructions() {
     screenMode = 'instructions';
+    recordsPanel.hidden = true;
+    screen.classList.remove('is-records');
     screen.classList.add('is-instructions');
     screenKicker.textContent = 'SHOP NOTES / BAY 03';
     screenTitle.innerHTML = 'MIND<br><em>THE PIPES.</em>';
@@ -1164,8 +1276,26 @@
     instructionsPanel.hidden = false;
   }
 
+  function showRecords() {
+    state = 'ready';
+    screenMode = 'records';
+    screen.classList.remove('is-instructions');
+    screen.classList.add('is-records');
+    screenKicker.textContent = 'WORKSHOP ARCHIVE / LOCAL';
+    screenTitle.innerHTML = '<em>RECORDS.</em>';
+    screenCopy.textContent = 'Badges earned and top scores on this device.';
+    startButton.querySelector('span:first-child').textContent = 'BACK TO MENU';
+    menuOptions.hidden = true;
+    instructionsPanel.hidden = true;
+    recordsPanel.hidden = false;
+    screen.classList.remove('is-hidden');
+    renderRecords();
+  }
+
   function showExitMessage() {
     screenMode = 'exit';
+    recordsPanel.hidden = true;
+    screen.classList.remove('is-records');
     screenKicker.textContent = 'TRANSMISSION COMPLETE';
     screenTitle.innerHTML = 'FLY<br><em>WELL.</em>';
     screenCopy.textContent = 'You can close this tab to leave the game.';
@@ -1180,7 +1310,7 @@
       beginLevel(currentLevel + 1);
       return;
     }
-    if (screenMode === 'instructions' || screenMode === 'exit') {
+    if (screenMode === 'instructions' || screenMode === 'exit' || screenMode === 'records') {
       showMainMenu();
       return;
     }
@@ -1205,6 +1335,7 @@
 
   startButton.addEventListener('click', handlePrimaryAction);
   instructionsButton.addEventListener('click', showInstructions);
+  recordsButton.addEventListener('click', showRecords);
   exitButton.addEventListener('click', showExitMessage);
   soundButton.addEventListener('click', toggleSound);
   pipeReset.addEventListener('click', resetPipePuzzle);
