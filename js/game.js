@@ -2,6 +2,11 @@
   const canvas = document.querySelector('#game');
   const ctx = canvas.getContext('2d');
   const scoreText = document.querySelector('#score');
+  const levelText = document.querySelector('#level');
+  const timerText = document.querySelector('#timer');
+  const timerStat = document.querySelector('#timer-stat');
+  const levelNotice = document.querySelector('#level-notice');
+  const nextLevelText = document.querySelector('#next-level');
   const bestText = document.querySelector('#best');
   const statusText = document.querySelector('#status');
   const screen = document.querySelector('#screen');
@@ -19,6 +24,7 @@
   const W = canvas.width;
   const H = canvas.height;
   const storageKey = 'night-shift-best';
+  const levelDuration = 60;
   const keys = new Set();
   const pointer = { left: false, right: false };
   let state = 'ready';
@@ -26,6 +32,10 @@
   let score = 0;
   let best = Number(localStorage.getItem(storageKey)) || 0;
   let elapsed = 0;
+  let currentLevel = 1;
+  let levelRemaining = levelDuration;
+  let levelNoticeRemaining = 0;
+  let displayedSecond = -1;
   let spawnClock = 0;
   let lastTime = 0;
   let objects = [];
@@ -35,9 +45,23 @@
   const player = { x: W / 2, y: H - 74, radius: 17, speed: 390, invulnerable: 0 };
 
   bestText.textContent = formatScore(best);
+  updateLevelHud();
 
   function formatScore(value) {
     return String(Math.floor(value)).padStart(4, '0');
+  }
+
+  function updateLevelHud() {
+    const totalSeconds = Math.max(0, Math.ceil(levelRemaining));
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    levelText.textContent = String(currentLevel).padStart(2, '0');
+    if (totalSeconds !== displayedSecond) {
+      timerText.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+      timerText.setAttribute('aria-label', `${minutes} minutes ${seconds} seconds remaining in level ${currentLevel}`);
+      displayedSecond = totalSeconds;
+    }
+    timerStat.classList.toggle('is-critical', totalSeconds <= 10);
   }
 
   function setStatus(value) {
@@ -436,6 +460,20 @@
 
   function update(delta) {
     elapsed += delta;
+    levelRemaining -= delta;
+    if (levelRemaining <= 0) {
+      currentLevel += 1;
+      levelRemaining += levelDuration;
+      nextLevelText.textContent = String(currentLevel).padStart(2, '0');
+      levelNoticeRemaining = 1.8;
+      levelNotice.hidden = false;
+      displayedSecond = -1;
+    }
+    if (levelNoticeRemaining > 0) {
+      levelNoticeRemaining = Math.max(0, levelNoticeRemaining - delta);
+      if (levelNoticeRemaining === 0) levelNotice.hidden = true;
+    }
+    updateLevelHud();
     spawnClock += delta;
     const spawnEvery = Math.max(0.34, 0.82 - elapsed * 0.006);
     if (spawnClock >= spawnEvery) {
@@ -488,6 +526,12 @@
   function beginRun() {
     score = 0;
     elapsed = 0;
+    currentLevel = 1;
+    levelRemaining = levelDuration;
+    levelNoticeRemaining = 0;
+    levelNotice.hidden = true;
+    displayedSecond = -1;
+    updateLevelHud();
     spawnClock = 0;
     objects = [];
     particles = [];
@@ -516,10 +560,11 @@
     }
     screenKicker.textContent = 'SHIFT COMPLETE';
     screenTitle.innerHTML = 'SHIFT<br><em>OVER.</em>';
-    screenCopy.innerHTML = `You saved ${formatScore(score)} points.<br>The workshop is still dripping.`;
+    screenCopy.innerHTML = `Shift ended on level ${String(currentLevel).padStart(2, '0')}.<br>You saved ${formatScore(score)} points.`;
     startButton.querySelector('span:first-child').textContent = 'RUN IT BACK';
     menuOptions.hidden = true;
     instructionsPanel.hidden = true;
+    levelNotice.hidden = true;
     screen.classList.remove('is-hidden');
     pauseBadge.hidden = true;
   }

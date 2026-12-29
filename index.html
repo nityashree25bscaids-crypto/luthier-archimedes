@@ -19,9 +19,11 @@
     <section class="game-layout" aria-label="Signal Run game">
       <div class="game-column">
         <div class="scorebar" aria-label="Game statistics">
-          <div class="stat"><span class="stat-label">WATER SAVED</span><strong id="score">0000</strong></div>
-          <div class="stat stat-center"><span class="stat-label">RUN STATUS</span><strong id="status">READY</strong></div>
-          <div class="stat stat-right"><span class="stat-label">PERSONAL BEST</span><strong id="best">0000</strong></div>
+          <div class="stat"><span class="stat-label">SCORE</span><strong id="score">0000</strong></div>
+          <div class="stat stat-center"><span class="stat-label">LEVEL</span><strong id="level">01</strong></div>
+          <div class="stat stat-center timer-stat" id="timer-stat"><span class="stat-label">TIME LEFT</span><strong id="timer" aria-label="Level time remaining">01:00</strong></div>
+          <div class="stat stat-center"><span class="stat-label">STATUS</span><strong id="status">READY</strong></div>
+          <div class="stat stat-right"><span class="stat-label">BEST</span><strong id="best">0000</strong></div>
         </div>
 
         <div class="stage-wrap">
@@ -48,6 +50,7 @@
             <div class="screen-foot"><span>FIELD NOTES</span><span>01 — 03</span></div>
           </section>
           <div class="pause-badge" id="pause-badge" hidden>PAUSED</div>
+          <div class="level-notice" id="level-notice" aria-live="polite" hidden><span>LEVEL COMPLETE</span><strong id="next-level">02</strong></div>
         </div>
 
         <div class="control-row">
