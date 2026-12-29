@@ -31,7 +31,7 @@
   let objects = [];
   let particles = [];
   const leakPoints = [260, 485, 710];
-  const pump = { x: 840, y: 314, radius: 36, angle: 0, dragging: false, lastPointerAngle: 0 };
+  const pump = { x: 840, y: 314, radius: 36, angle: 0, flow: 0, dragging: false, lastPointerAngle: 0 };
   const player = { x: W / 2, y: H - 74, radius: 17, speed: 390, invulnerable: 0 };
 
   bestText.textContent = formatScore(best);
@@ -226,11 +226,14 @@
     ctx.beginPath();
     ctx.arc(0, 0, 35, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#9b8a68';
+    ctx.strokeStyle = pump.flow > 0.02 ? '#78d7df' : '#9b8a68';
     ctx.lineWidth = 5;
+    ctx.shadowColor = '#78d7df';
+    ctx.shadowBlur = pump.flow * 14;
     ctx.beginPath();
     ctx.arc(0, 0, 31, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.shadowBlur = 0;
     ctx.strokeStyle = '#c9b17d';
     ctx.lineWidth = 5;
     ctx.rotate(pump.angle);
@@ -249,10 +252,32 @@
     ctx.beginPath();
     ctx.arc(0, 0, 7, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#38433d';
+    ctx.fillStyle = pump.flow > 0.02 ? '#78d7df' : '#38433d';
     ctx.beginPath();
     ctx.arc(0, 0, 3, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+  }
+
+  function drawPipeFlow(time) {
+    if (pump.flow <= 0.01) return;
+    ctx.save();
+    ctx.strokeStyle = `rgba(106, 225, 235, ${0.86 * pump.flow})`;
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.setLineDash([12, 16]);
+    ctx.lineDashOffset = -time * 0.045;
+    const drawRoute = points => {
+      ctx.beginPath();
+      points.forEach(([x, y], index) => {
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    };
+    drawRoute([[124, 177], [840, 177], [840, 278], [840, 314], [840, 350], [840, 384], [795, 384]]);
+    for (const x of leakPoints) drawRoute([[x, 177], [x, 216], [x + 10, 216]]);
     ctx.restore();
   }
 
@@ -365,6 +390,7 @@
 
   function render(time = 0) {
     drawBackground(time);
+    drawPipeFlow(time);
     drawPump();
     for (const item of objects) drawObject(item);
     drawParticles();
@@ -421,6 +447,8 @@
     const movingRight = keys.has('ArrowRight') || keys.has('d') || keys.has('D') || pointer.right;
     const pumpDirection = (keys.has('e') || keys.has('E') ? 1 : 0) - (keys.has('q') || keys.has('Q') ? 1 : 0);
     pump.angle = (pump.angle + pumpDirection * 2.4 * delta) % (Math.PI * 2);
+    const pumpActive = pumpDirection !== 0 || pump.dragging;
+    pump.flow = Math.max(0, Math.min(1, pump.flow + (pumpActive ? 2.5 : -0.65) * delta));
     player.x += ((movingRight ? 1 : 0) - (movingLeft ? 1 : 0)) * player.speed * delta;
     player.x = Math.max(25, Math.min(W - 25, player.x));
     player.invulnerable = Math.max(0, player.invulnerable - delta);
