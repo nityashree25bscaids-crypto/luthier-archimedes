@@ -5,8 +5,6 @@
   const levelText = document.querySelector('#level');
   const timerText = document.querySelector('#timer');
   const timerStat = document.querySelector('#timer-stat');
-  const levelNotice = document.querySelector('#level-notice');
-  const nextLevelText = document.querySelector('#next-level');
   const bestText = document.querySelector('#best');
   const statusText = document.querySelector('#status');
   const screen = document.querySelector('#screen');
@@ -24,17 +22,19 @@
   const W = canvas.width;
   const H = canvas.height;
   const storageKey = 'night-shift-best';
+  const unlockedLevelKey = 'night-shift-unlocked-level';
   const levelDuration = 60;
+  const savedUnlockedLevel = Number(localStorage.getItem(unlockedLevelKey));
   const keys = new Set();
   const pointer = { left: false, right: false };
   let state = 'ready';
   let screenMode = 'menu';
   let score = 0;
   let best = Number(localStorage.getItem(storageKey)) || 0;
+  let highestUnlockedLevel = Number.isInteger(savedUnlockedLevel) ? Math.max(1, savedUnlockedLevel) : 1;
   let elapsed = 0;
-  let currentLevel = 1;
+  let currentLevel = highestUnlockedLevel;
   let levelRemaining = levelDuration;
-  let levelNoticeRemaining = 0;
   let displayedSecond = -1;
   let spawnClock = 0;
   let lastTime = 0;
@@ -51,11 +51,15 @@
     return String(Math.floor(value)).padStart(4, '0');
   }
 
+  function formatLevel(value) {
+    return String(value).padStart(2, '0');
+  }
+
   function updateLevelHud() {
     const totalSeconds = Math.max(0, Math.ceil(levelRemaining));
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
-    levelText.textContent = String(currentLevel).padStart(2, '0');
+    levelText.textContent = formatLevel(currentLevel);
     if (totalSeconds !== displayedSecond) {
       timerText.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
       timerText.setAttribute('aria-label', `${minutes} minutes ${seconds} seconds remaining in level ${currentLevel}`);
@@ -462,16 +466,9 @@
     elapsed += delta;
     levelRemaining -= delta;
     if (levelRemaining <= 0) {
-      currentLevel += 1;
-      levelRemaining += levelDuration;
-      nextLevelText.textContent = String(currentLevel).padStart(2, '0');
-      levelNoticeRemaining = 1.8;
-      levelNotice.hidden = false;
-      displayedSecond = -1;
-    }
-    if (levelNoticeRemaining > 0) {
-      levelNoticeRemaining = Math.max(0, levelNoticeRemaining - delta);
-      if (levelNoticeRemaining === 0) levelNotice.hidden = true;
+      levelRemaining = 0;
+      completeLevel();
+      return;
     }
     updateLevelHud();
     spawnClock += delta;
@@ -523,13 +520,14 @@
     requestAnimationFrame(frame);
   }
 
-  function beginRun() {
-    score = 0;
-    elapsed = 0;
-    currentLevel = 1;
+  function beginLevel(level, resetScore = false) {
+    if (resetScore) {
+      score = 0;
+      scoreText.textContent = formatScore(score);
+    }
+    currentLevel = level;
+    elapsed = (level - 1) * levelDuration;
     levelRemaining = levelDuration;
-    levelNoticeRemaining = 0;
-    levelNotice.hidden = true;
     displayedSecond = -1;
     updateLevelHud();
     spawnClock = 0;
@@ -537,7 +535,6 @@
     particles = [];
     player.x = W / 2;
     player.invulnerable = 0;
-    scoreText.textContent = formatScore(score);
     state = 'running';
     screenMode = 'playing';
     setStatus('IN FLIGHT');
@@ -545,6 +542,38 @@
     pauseBadge.hidden = true;
     pauseButton.disabled = false;
     pauseButton.setAttribute('aria-label', 'Pause game');
+  }
+
+  function beginRun() {
+    beginLevel(highestUnlockedLevel, true);
+  }
+
+  function restartCurrentLevel() {
+    beginLevel(currentLevel, true);
+  }
+
+  function completeLevel() {
+    if (state !== 'running') return;
+    state = 'levelComplete';
+    screenMode = 'levelComplete';
+    updateLevelHud();
+    highestUnlockedLevel = Math.max(highestUnlockedLevel, currentLevel + 1);
+    localStorage.setItem(unlockedLevelKey, String(highestUnlockedLevel));
+    if (score > best) {
+      best = score;
+      localStorage.setItem(storageKey, String(best));
+      bestText.textContent = formatScore(best);
+    }
+    setStatus('LEVEL CLEAR');
+    pauseButton.disabled = true;
+    screenKicker.textContent = `LEVEL ${formatLevel(currentLevel)} COMPLETE`;
+    screenTitle.innerHTML = 'LEVEL<br><em>CLEAR.</em>';
+    screenCopy.innerHTML = `You saved ${formatScore(score)} points.<br>Level ${formatLevel(currentLevel + 1)} is now unlocked.`;
+    startButton.querySelector('span:first-child').textContent = `PLAY LEVEL ${formatLevel(currentLevel + 1)}`;
+    menuOptions.hidden = true;
+    instructionsPanel.hidden = true;
+    screen.classList.remove('is-hidden');
+    pauseBadge.hidden = true;
   }
 
   function endRun() {
@@ -560,11 +589,10 @@
     }
     screenKicker.textContent = 'SHIFT COMPLETE';
     screenTitle.innerHTML = 'SHIFT<br><em>OVER.</em>';
-    screenCopy.innerHTML = `Shift ended on level ${String(currentLevel).padStart(2, '0')}.<br>You saved ${formatScore(score)} points.`;
+    screenCopy.innerHTML = `Shift ended on level ${formatLevel(currentLevel)}.<br>You saved ${formatScore(score)} points.`;
     startButton.querySelector('span:first-child').textContent = 'RUN IT BACK';
     menuOptions.hidden = true;
     instructionsPanel.hidden = true;
-    levelNotice.hidden = true;
     screen.classList.remove('is-hidden');
     pauseBadge.hidden = true;
   }
@@ -575,7 +603,7 @@
     setStatus('READY');
     screenKicker.textContent = 'WORKSHOP SESSION / 01';
     screenTitle.innerHTML = 'NIGHT<br><em>SHIFT.</em>';
-    screenCopy.innerHTML = "Clock's out. The workshop isn't.<br>Catch clean water and dodge loose bolts.";
+    screenCopy.innerHTML = `Clock's out. The workshop isn't.<br>Level ${formatLevel(highestUnlockedLevel)} is unlocked.`;
     startButton.querySelector('span:first-child').textContent = 'START GAME';
     menuOptions.hidden = false;
     instructionsPanel.hidden = true;
@@ -603,6 +631,10 @@
   }
 
   function handlePrimaryAction() {
+    if (screenMode === 'levelComplete') {
+      beginLevel(currentLevel + 1);
+      return;
+    }
     if (screenMode === 'instructions' || screenMode === 'exit') {
       showMainMenu();
       return;
@@ -627,7 +659,7 @@
   startButton.addEventListener('click', handlePrimaryAction);
   instructionsButton.addEventListener('click', showInstructions);
   exitButton.addEventListener('click', showExitMessage);
-  restartButton.addEventListener('click', beginRun);
+  restartButton.addEventListener('click', restartCurrentLevel);
   pauseButton.addEventListener('click', togglePause);
   window.addEventListener('keydown', event => {
     if (['ArrowLeft', 'ArrowRight', ' '].includes(event.key)) event.preventDefault();
