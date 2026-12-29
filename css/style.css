@@ -71,6 +71,9 @@ button { font: inherit; }
 .menu-option span:last-child { color: var(--lime); font-size: 13px; }
 .menu-option:hover { color: var(--lime); }
 .menu-option.menu-exit span:last-child { color: var(--orange); font-size: 17px; }
+.menu-option.menu-final { color: var(--lime); }
+.menu-option.menu-final span:last-child { color: #f0be74; font-size: 12px; }
+.menu-option.menu-final:hover { color: #f0be74; }
 .menu-options { flex-wrap: wrap; column-gap: 16px; row-gap: 4px; }
 .screen.is-records { justify-content: flex-start; padding-top: 4%; }
 .screen.is-records h1 { margin: 8px 0; font-size: 28px; }
@@ -171,6 +174,21 @@ button { font: inherit; }
 .pipe-obstacle { display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid rgba(201, 177, 125, .22); color: #78827b; background: radial-gradient(circle, #313a34 20%, #212a25 22%, #303933 68%, #212a25 70%); font-size: 24px; animation: gear-turn 18s linear infinite; }
 @keyframes gear-turn { to { transform: rotate(360deg); } }
 .pipe-puzzle.is-low-turns #pipe-turns, .pipe-puzzle.is-low-turns .pipe-puzzle-feedback { color: var(--orange); }
+.pipe-puzzle.is-final { gap: 5px; padding: 10px 14px; }
+.pipe-puzzle.is-final h2 { font-size: 20px; }
+.pipe-puzzle.is-final .pipe-puzzle-copy { max-width: 480px; font-size: 9px; line-height: 1.3; }
+.pipe-puzzle.is-final .pipe-puzzle-kicker { width: min(100%, 440px); }
+.pipe-puzzle.is-final .pipe-puzzle-meta { width: min(100%, 460px); }
+.pipe-grid.is-final { grid-template-columns: repeat(4, 48px); gap: 4px; }
+.pipe-grid.is-final .pipe-cell, .pipe-grid.is-final .pipe-empty, .pipe-grid.is-final .pipe-obstacle { width: 48px; height: 48px; }
+.pipe-grid.is-final .pipe-obstacle { font-size: 21px; }
+.pipe-grid.is-final .pipe-arm.north, .pipe-grid.is-final .pipe-arm.south { width: 10px; }
+.pipe-grid.is-final .pipe-arm.east, .pipe-grid.is-final .pipe-arm.west { height: 10px; }
+.pipe-grid.is-final .pipe-core { width: 12px; height: 12px; }
+.pipe-grid.is-final .pipe-cell[data-kind="impeller"] .pipe-impeller { width: 28px; height: 28px; }
+.pipe-puzzle.is-emergency { background: rgba(27, 16, 15, .96); box-shadow: inset 0 0 0 2px rgba(240, 138, 93, .55); }
+.pipe-puzzle.is-emergency .pipe-puzzle-kicker span:first-child, .pipe-puzzle.is-emergency h2 { color: var(--orange); }
+.pipe-puzzle.is-emergency .pipe-puzzle-kicker strong { color: #f6c989; }
 .pipe-empty { border-style: dashed; border-color: rgba(201, 213, 196, .12); background: rgba(30, 40, 35, .35); }
 .pipe-puzzle-meta strong { white-space: nowrap; }
 .pipe-puzzle-feedback { min-height: 14px; color: #78d7df; }
@@ -289,6 +307,16 @@ kbd { display: inline-grid; place-items: center; min-width: 17px; height: 18px; 
   .pipe-arm.east, .pipe-arm.west { height: 9px; }
   .pipe-core { width: 11px; height: 11px; }
   .pipe-cell[data-kind="impeller"] .pipe-impeller { width: 23px; height: 23px; }
+  .pipe-puzzle.is-final { gap: 3px; padding: 4px; }
+  .pipe-puzzle.is-final h2 { font-size: 14px; }
+  .pipe-puzzle.is-final .pipe-puzzle-copy, .pipe-puzzle.is-final .pipe-puzzle-feedback { font-size: 7px; max-width: 280px; }
+  .pipe-grid.is-final { grid-template-columns: repeat(4, 30px); gap: 2px; }
+  .pipe-grid.is-final .pipe-cell, .pipe-grid.is-final .pipe-empty, .pipe-grid.is-final .pipe-obstacle { width: 30px; height: 30px; }
+  .pipe-grid.is-final .pipe-obstacle { font-size: 15px; }
+  .pipe-grid.is-final .pipe-arm.north, .pipe-grid.is-final .pipe-arm.south { width: 7px; }
+  .pipe-grid.is-final .pipe-arm.east, .pipe-grid.is-final .pipe-arm.west { height: 7px; }
+  .pipe-grid.is-final .pipe-core { width: 9px; height: 9px; }
+  .pipe-grid.is-final .pipe-cell[data-kind="impeller"] .pipe-impeller { width: 19px; height: 19px; }
   .side-panel { column-gap: 12px; }
   .panel-intro { font-size: 11px; }
   .legend-item strong { font-size: 10px; }

@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#101619">
   <title>Night Shift — Workshop Run</title>
   <link rel="stylesheet" href="css/style.css">
+  <script src="js/final-challenge.js" defer></script>
   <script src="js/game.js" defer></script>
 </head>
 <body>
@@ -39,7 +40,7 @@
               <div><kbd>R</kbd><kbd>F</kbd><span>FILTER / SLOW BOLTS</span></div>
               <div><kbd>T</kbd><kbd>G</kbd><span>PRESSURE / DOUBLE SCORE</span></div>
               <div><span class="guide-icon shard-icon" aria-hidden="true"><i></i></span><span>WATER +100 / BOLTS END RUN</span></div>
-              <small>Connect the inlet to the drain before each level. Untie marked strings, wait for moving barriers, and route around fixed gears.</small>
+              <small>Connect the inlet to the drain before each level. Untie marked strings, wait for moving barriers, and route around fixed gears. Level 08 combines every mechanic with a 4×4 route, falling gears, steam vents, and a mid-shift breach.</small>
             </div>
             <div class="menu-actions">
               <button class="primary-button" id="start-button" type="button"><span>START GAME</span><span aria-hidden="true">↗</span></button>
@@ -47,11 +48,12 @@
                 <button class="menu-option" id="instructions-button" type="button"><span>01</span> INSTRUCTIONS <span aria-hidden="true">↗</span></button>
                 <button class="menu-option menu-exit" id="exit-button" type="button"><span>02</span> EXIT GAME <span aria-hidden="true">×</span></button>
                 <button class="menu-option" id="records-button" type="button"><span>03</span> RECORDS <span aria-hidden="true">↗</span></button>
+                <button class="menu-option menu-final" id="final-button" type="button"><span>04</span> FINAL CHALLENGE <span aria-hidden="true">★</span></button>
               </div>
             </div>
             <section class="records-panel" id="records-panel" aria-label="Achievements and leaderboard" hidden>
               <div class="record-column">
-                <div class="record-heading"><span>BADGES</span><strong id="badge-count">0 / 6</strong></div>
+                <div class="record-heading"><span>BADGES</span><strong id="badge-count">0 / 7</strong></div>
                 <ul class="badge-list" id="badge-list"></ul>
               </div>
               <div class="record-column">
@@ -64,7 +66,7 @@
           <div class="pause-badge" id="pause-badge" hidden>PAUSED</div>
           <div class="game-hint" id="game-hint" aria-live="polite" hidden><span class="hint-tag">TIP</span><span id="hint-text"></span></div>
           <section class="pipe-puzzle" id="pipe-puzzle" aria-labelledby="pipe-puzzle-title" hidden>
-            <div class="pipe-puzzle-kicker"><span>ROUTE CHECK / LEVEL <strong id="pipe-level">01</strong></span><span>FAST BONUS +20 / SEC</span></div>
+            <div class="pipe-puzzle-kicker"><span id="pipe-kicker-label">ROUTE CHECK / LEVEL <strong id="pipe-level">01</strong></span><span id="pipe-bonus-label">FAST BONUS +20 / SEC</span></div>
             <h2 id="pipe-puzzle-title">Guide the water.</h2>
             <p class="pipe-puzzle-copy" id="pipe-puzzle-copy">Rotate the fittings to connect the upper-left reservoir to the lower-right drain.</p>
             <div class="pipe-grid" id="pipe-grid" role="group" aria-label="Pipe fittings"></div>

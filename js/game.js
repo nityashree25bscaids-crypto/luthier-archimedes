@@ -18,6 +18,7 @@
   const instructionsPanel = document.querySelector('#instructions-panel');
   const instructionsButton = document.querySelector('#instructions-button');
   const recordsButton = document.querySelector('#records-button');
+  const finalButton = document.querySelector('#final-button');
   const recordsPanel = document.querySelector('#records-panel');
   const badgeCount = document.querySelector('#badge-count');
   const badgeList = document.querySelector('#badge-list');
@@ -30,7 +31,10 @@
   const gameHint = document.querySelector('#game-hint');
   const hintText = document.querySelector('#hint-text');
   const pipePuzzle = document.querySelector('#pipe-puzzle');
-  const pipePuzzleLevel = document.querySelector('#pipe-level');
+  const pipeKickerLabel = document.querySelector('#pipe-kicker-label');
+  const pipeBonusLabel = document.querySelector('#pipe-bonus-label');
+  const pipePuzzleTitle = document.querySelector('#pipe-puzzle-title');
+  let pipePuzzleLevel = document.querySelector('#pipe-level');
   const pipePuzzleCopy = document.querySelector('#pipe-puzzle-copy');
   const pipeGrid = document.querySelector('#pipe-grid');
   const pipeTurns = document.querySelector('#pipe-turns');
@@ -53,7 +57,8 @@
     { id: 'combo-crew', icon: 'X', title: 'Combo Crew', description: 'Build a combo multiplier of x2.' },
     { id: 'pipe-veteran', icon: '3', title: 'Bay Regular', description: 'Clear workshop level 3.' },
     { id: 'workshop-ace', icon: '1K', title: 'Workshop Ace', description: 'Score at least 1,000 points.' },
-    { id: 'pipe-master', icon: '7', title: 'Pipe Master', description: 'Solve a level 7 route.' }
+    { id: 'pipe-master', icon: '7', title: 'Pipe Master', description: 'Solve a level 7 route.' },
+    { id: 'final-engineer', icon: 'F', title: 'Final Engineer', description: 'Complete the Level 08 Final Challenge.' }
   ];
   const unlockedAchievements = new Set(readStoredArray(achievementsKey).filter(id => achievementCatalog.some(achievement => achievement.id === id)));
   let leaderboardEntries = readStoredArray(leaderboardKey)
@@ -119,14 +124,29 @@
     6: [0, 1, 2, 5, 8],
     7: [0, 3, 6, 7, 8]
   };
+  let pipeGridSize = 3;
+  let pipeDrainIndex = 8;
   let pipeTiles = Array(9).fill(null);
   let pipeButtons = Array(9).fill(null);
   let pipeObstacles = new Set();
   let pipeBarrier = null;
+  let pipeBarriers = [];
+  let puzzleMode = 'standard';
+  let isFinalChallenge = false;
+  let finalBreachTriggered = false;
+  let finalShiftElapsed = 0;
+  let finalPhase = 1;
+  let finalDropsCaught = 0;
+  let finalPeakCombo = 1;
+  let finalBreachBonus = 0;
+  let savedComboBeforeBreach = null;
+  let steamVents = [];
+  let ventClock = 0;
   let routeElapsed = 0;
   let pressureImpellerEnabled = false;
   const pipeBarrierPeriod = 6;
   const pipeBarrierOpenDuration = 2.2;
+  const FC = window.FinalChallenge;
   let pipeTurnLimit = 0;
   let pipeTurnsRemaining = 0;
   const player = { x: W / 2, y: H - 74, radius: 17, speed: 390, invulnerable: 0 };
@@ -256,12 +276,24 @@
   }
 
   function getPipeMovement(fromIndex, toIndex) {
-    const rowChange = Math.floor(toIndex / 3) - Math.floor(fromIndex / 3);
-    const columnChange = toIndex % 3 - fromIndex % 3;
+    const rowChange = Math.floor(toIndex / pipeGridSize) - Math.floor(fromIndex / pipeGridSize);
+    const columnChange = toIndex % pipeGridSize - fromIndex % pipeGridSize;
     return pipeDirections.find(direction => {
       const [rowOffset, columnOffset] = pipeMoves[direction];
       return rowOffset === rowChange && columnOffset === columnChange;
     });
+  }
+
+  function getActiveBarriers() {
+    if (pipeBarriers.length) return pipeBarriers;
+    return pipeBarrier ? [pipeBarrier] : [];
+  }
+
+  function setPipePuzzleHeader(kickerHtml, bonusText, titleText) {
+    pipeKickerLabel.innerHTML = kickerHtml;
+    pipePuzzleLevel = document.querySelector('#pipe-level');
+    pipeBonusLabel.textContent = bonusText;
+    pipePuzzleTitle.textContent = titleText;
   }
 
   function createPipeTile(ports, type = 'auto', flowDirection = null, isDecoy = false) {
@@ -311,9 +343,14 @@
   }
 
   function isPipeBarrierBlocking(fromIndex, direction, toIndex) {
-    if (!pipeBarrier || pipeBarrier.open) return false;
-    return (pipeBarrier.fromIndex === fromIndex && pipeBarrier.direction === direction)
-      || (pipeBarrier.fromIndex === toIndex && pipeBarrier.direction === pipeOpposites[direction]);
+    for (const barrier of getActiveBarriers()) {
+      if (barrier.open) continue;
+      if ((barrier.fromIndex === fromIndex && barrier.direction === direction)
+        || (barrier.fromIndex === toIndex && barrier.direction === pipeOpposites[direction])) {
+        return true;
+      }
+    }
+    return false;
   }
 
   function tracePipeRoute(ignoreBarrier = false) {
@@ -324,14 +361,14 @@
     connected.add(0);
     while (queue.length) {
       const { index, entryPort } = queue.shift();
-      const row = Math.floor(index / 3);
-      const column = index % 3;
+      const row = Math.floor(index / pipeGridSize);
+      const column = index % pipeGridSize;
       for (const direction of getPipeExits(pipeTiles[index], entryPort)) {
         const [rowOffset, columnOffset] = pipeMoves[direction];
         const nextRow = row + rowOffset;
         const nextColumn = column + columnOffset;
-        if (nextRow < 0 || nextRow >= 3 || nextColumn < 0 || nextColumn >= 3) continue;
-        const nextIndex = nextRow * 3 + nextColumn;
+        if (nextRow < 0 || nextRow >= pipeGridSize || nextColumn < 0 || nextColumn >= pipeGridSize) continue;
+        const nextIndex = nextRow * pipeGridSize + nextColumn;
         if (!ignoreBarrier && isPipeBarrierBlocking(index, direction, nextIndex)) continue;
         const nextEntry = pipeOpposites[direction];
         const visitKey = `${nextIndex}:${nextEntry}`;
@@ -346,7 +383,7 @@
   }
 
   function hasPipeConnection(connected = tracePipeRoute()) {
-    return connected.has(8) && getPipePorts(pipeTiles[8]).includes('e');
+    return connected.has(pipeDrainIndex) && Boolean(pipeTiles[pipeDrainIndex]) && getPipePorts(pipeTiles[pipeDrainIndex]).includes('e');
   }
 
   function rotatePipe(index, direction = 1) {
@@ -376,11 +413,16 @@
     if (state !== 'puzzling' && state !== 'puzzleFailed') return;
     state = 'puzzling';
     screenMode = 'pipePuzzle';
-    routeRemaining = routeDuration;
+    routeRemaining = puzzleMode === 'breach'
+      ? FC.FINAL_BREACH_DURATION
+      : puzzleMode === 'final' ? FC.FINAL_ROUTE_DURATION : routeDuration;
     routeElapsed = 0;
     if (pipeBarrier) pipeBarrier.open = true;
+    pipeBarriers.forEach(barrier => {
+      barrier.open = FC.isBarrierOpenAt(barrier, 0);
+    });
     pipeReset.textContent = 'RESET';
-    setStatus('ROUTING');
+    setStatus(puzzleMode === 'breach' ? 'BREACH PATCH' : 'ROUTING');
     updateLevelHud();
     pipeTiles.forEach(tile => {
       if (tile) {
@@ -395,17 +437,19 @@
 
   function updatePipePuzzle() {
     const connected = tracePipeRoute();
+    const activeBarriers = getActiveBarriers();
     pipeButtons.forEach((button, index) => {
       const tile = pipeTiles[index];
       if (!button || !tile) return;
       const ports = getPipePorts(tile);
+      const cellBarrier = activeBarriers.find(barrier => barrier.fromIndex === index) || null;
       button.dataset.ports = ports.join(' ');
       button.dataset.kind = tile.type;
       button.dataset.rotation = String(tile.rotation);
       button.dataset.tensioned = String(tile.tensioned);
       button.dataset.leaking = String(tile.leaking);
-      button.dataset.barrier = pipeBarrier && pipeBarrier.fromIndex === index ? pipeBarrier.direction : '';
-      button.dataset.barrierOpen = String(Boolean(pipeBarrier && pipeBarrier.open));
+      button.dataset.barrier = cellBarrier ? cellBarrier.direction : '';
+      button.dataset.barrierOpen = String(Boolean(cellBarrier && cellBarrier.open));
       const flowDirection = tile.type === 'valve'
         ? pipeDirections[(pipeDirections.indexOf(tile.baseFlowPort) + tile.rotation) % 4]
         : null;
@@ -419,7 +463,7 @@
       const stringStatus = tile.tensioned ? ', held by a tension string; rotate once to release' : '';
       const leakStatus = tile.leaking ? ', leaking; activate once to seal' : '';
       const impellerStatus = tile.type === 'impeller' ? ', boosts water pressure when connected' : '';
-      const barrierStatus = pipeBarrier && pipeBarrier.fromIndex === index ? `, moving barrier ${pipeBarrier.open ? 'open' : 'closed'}` : '';
+      const barrierStatus = cellBarrier ? `, moving barrier ${cellBarrier.open ? 'open' : 'closed'}` : '';
       button.setAttribute('aria-label', tile.type === 'crossover'
         ? `${role}Crossover fitting, horizontal and vertical channels stay separate.`
         : `${role}${tile.label} fitting, ports ${ports.join(' and ')}${valveFlow}${stringStatus}${leakStatus}${impellerStatus}${barrierStatus}. Activate to rotate.`);
@@ -429,30 +473,142 @@
     pipeReset.disabled = state === 'puzzling' && pipeTurnsRemaining === pipeTurnLimit;
     pipePuzzle.classList.toggle('is-low-turns', pipeTurnsRemaining <= 3);
     pipeProgress.textContent = `${connected.size} / ${pipeTiles.filter(Boolean).length} CONNECTED`;
-    const waitingForBarrier = pipeBarrier && !pipeBarrier.open && hasPipeConnection(tracePipeRoute(true));
+    const closedBarriers = activeBarriers.filter(barrier => !barrier.open);
+    const waitingForBarrier = closedBarriers.length > 0 && hasPipeConnection(tracePipeRoute(true));
     const activeLeak = pipeTiles.some((tile, index) => tile && tile.leaking && connected.has(index));
     if (hasPipeConnection(connected)) {
-      pipeFeedback.textContent = 'Route complete. Starting the pumps.';
+      pipeFeedback.textContent = puzzleMode === 'breach'
+        ? 'Breach sealed! Restoring full workshop pressure.'
+        : 'Route complete. Starting the pumps.';
       completePipePuzzle();
     } else if (waitingForBarrier) {
-      pipeFeedback.textContent = 'The moving barrier is closed. Hold the route until it opens.';
+      pipeFeedback.textContent = activeBarriers.length > 1
+        ? `Waiting for barrier sync (${activeBarriers.length - closedBarriers.length}/${activeBarriers.length} open). Hold the route!`
+        : 'The moving barrier is closed. Hold the route until it opens.';
     } else if (activeLeak) {
       pipeFeedback.textContent = 'Water is escaping. Seal the leaking coupling to restore pressure.';
     } else if (connected.size) {
-      pipeFeedback.textContent = 'Good. Extend the highlighted route to the drain.';
+      pipeFeedback.textContent = puzzleMode === 'final'
+        ? 'Good. Loop through the crossover, seal the leak, and hit the impeller.'
+        : 'Good. Extend the highlighted route to the drain.';
     } else if (pipeTurnsRemaining === 0) {
       pipeFeedback.textContent = 'Turn budget used. Reset the route to try again.';
     } else {
-      pipeFeedback.textContent = 'Connect the inlet at upper left to the outlet at lower right.';
+      pipeFeedback.textContent = puzzleMode === 'final'
+        ? 'Route the 4×4 grid through the valve, crossover (twice!), leak, and impeller.'
+        : 'Connect the inlet at upper left to the outlet at lower right.';
     }
   }
 
+  function renderPipeGridCells() {
+    pipeGrid.replaceChildren();
+    pipeGrid.classList.toggle('is-final', pipeGridSize === 4);
+    for (let index = 0; index < pipeTiles.length; index += 1) {
+      const tile = pipeTiles[index];
+      if (!tile) {
+        const emptyCell = document.createElement('div');
+        emptyCell.dataset.pipeIndex = String(index);
+        if (pipeObstacles.has(index)) {
+          emptyCell.className = 'pipe-obstacle';
+          emptyCell.setAttribute('role', 'img');
+          emptyCell.setAttribute('aria-label', 'Fixed mechanical gear blocks this cell');
+          emptyCell.textContent = '⚙';
+        } else {
+          emptyCell.className = 'pipe-empty';
+          emptyCell.setAttribute('aria-hidden', 'true');
+        }
+        pipeGrid.appendChild(emptyCell);
+        continue;
+      }
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'pipe-cell';
+      if (index === 0) cell.classList.add('is-source');
+      if (index === pipeDrainIndex) cell.classList.add('is-drain');
+      cell.dataset.pipeIndex = String(index);
+      cell.innerHTML = '<span class="pipe-arm north"></span><span class="pipe-arm east"></span><span class="pipe-arm south"></span><span class="pipe-arm west"></span><span class="pipe-string"></span><span class="pipe-leak"></span><span class="pipe-impeller"></span><span class="pipe-barrier"></span><span class="pipe-core" data-flow-glyph=""></span>';
+      cell.addEventListener('click', () => rotatePipe(index));
+      cell.addEventListener('keydown', event => {
+        if (['ArrowLeft', 'ArrowDown'].includes(event.key)) {
+          event.preventDefault();
+          rotatePipe(index, -1);
+        } else if (['ArrowRight', 'ArrowUp', ' '].includes(event.key)) {
+          event.preventDefault();
+          rotatePipe(index);
+        }
+      });
+      pipeButtons[index] = cell;
+      pipeGrid.appendChild(cell);
+    }
+  }
+
+  function buildConfiguredPipePuzzle(config, mode) {
+    puzzleMode = mode;
+    pipeGridSize = config.gridSize;
+    pipeDrainIndex = config.drainIndex;
+    const totalCells = pipeGridSize * pipeGridSize;
+    pipeTiles = Array(totalCells).fill(null);
+    pipeButtons = Array(totalCells).fill(null);
+    pipeObstacles = new Set(config.obstacles);
+    pipeBarrier = null;
+    pipeBarriers = FC.cloneBarriers(config.barriers);
+    routeElapsed = 0;
+    routeRemaining = config.routeDuration;
+    pipeReset.textContent = 'RESET';
+    pipePuzzle.classList.toggle('is-final', mode === 'final');
+    pipePuzzle.classList.toggle('is-emergency', mode === 'breach');
+
+    for (const def of config.tiles) {
+      const tile = createPipeTile(def.ports, def.type, def.flowDirection || null, Boolean(def.isDecoy));
+      const scrambleTurns = typeof def.scramble === 'number' ? def.scramble : 1;
+      tile.rotation = def.type === 'crossover'
+        ? tile.solutionRotation
+        : (tile.solutionRotation - scrambleTurns + 4) % 4;
+      tile.tensioned = Boolean(def.tensioned);
+      tile.leaking = Boolean(def.leaking);
+      pipeTiles[def.index] = tile;
+    }
+
+    let inletAttempts = 0;
+    while (pipeTiles[0] && getPipePorts(pipeTiles[0]).includes('w') && inletAttempts < 4) {
+      pipeTiles[0].rotation = (pipeTiles[0].rotation + 1) % 4;
+      inletAttempts += 1;
+    }
+
+    pipeTiles.forEach(tile => {
+      if (tile) {
+        tile.startRotation = tile.rotation;
+        tile.startTensioned = Boolean(tile.tensioned);
+        tile.startLeaking = Boolean(tile.leaking);
+      }
+    });
+
+    pipeTurnLimit = config.turnLimit;
+    pipeTurnsRemaining = pipeTurnLimit;
+    if (mode === 'final') {
+      setPipePuzzleHeader('FINAL CHALLENGE / LEVEL <strong id="pipe-level">08</strong>', 'ALL MECHANICS · 4×4', 'Master the main line.');
+      pipePuzzleCopy.textContent = 'Valve, tee, crossover (cross twice!), leak, impeller, tension strings, dual barriers, decoys & gears.';
+    } else {
+      setPipePuzzleHeader('EMERGENCY BREACH / LV <strong id="pipe-level">08</strong>', `PATCH BONUS +${FC.FINAL_BREACH_BONUS}`, 'Seal the line!');
+      pipePuzzleCopy.textContent = 'Mid-shift pipe failure! Clear the string, seal the leak, align the valve & impeller, and beat the barrier.';
+    }
+    renderPipeGridCells();
+    updatePipePuzzle();
+  }
+
   function buildPipePuzzle() {
+    puzzleMode = 'standard';
+    pipeGridSize = 3;
+    pipeDrainIndex = 8;
     pipeTiles = Array(9).fill(null);
     pipeButtons = Array(9).fill(null);
     pipeObstacles = new Set();
     pipeBarrier = null;
+    pipeBarriers = [];
     routeElapsed = 0;
+    pipeReset.textContent = 'RESET';
+    pipePuzzle.classList.remove('is-final', 'is-emergency');
+    setPipePuzzleHeader(`ROUTE CHECK / LEVEL <strong id="pipe-level">${formatLevel(currentLevel)}</strong>`, `FAST BONUS +${routeBonusPerSecond} / SEC`, 'Guide the water.');
     const routeLayout = pipeRouteLayouts[Math.min(currentLevel - 1, pipeRouteLayouts.length - 1)];
     const alternativeRoute = pipeAlternativeRoutes[currentLevel] || null;
     const routePaths = alternativeRoute ? [routeLayout, alternativeRoute] : [routeLayout];
@@ -562,44 +718,7 @@
     pipePuzzleCopy.textContent = challengeTypes.length
       ? `Connect the inlet to the drain. Watch for ${challengeTypes.join(', ')}.`
       : 'Connect the inlet to the drain. You have a limited number of fitting turns.';
-    pipeGrid.replaceChildren();
-    for (let index = 0; index < pipeTiles.length; index += 1) {
-      const tile = pipeTiles[index];
-      if (!tile) {
-        const emptyCell = document.createElement('div');
-        emptyCell.dataset.pipeIndex = String(index);
-        if (pipeObstacles.has(index)) {
-          emptyCell.className = 'pipe-obstacle';
-          emptyCell.setAttribute('role', 'img');
-          emptyCell.setAttribute('aria-label', 'Fixed mechanical gear blocks this cell');
-          emptyCell.textContent = '⚙';
-        } else {
-          emptyCell.className = 'pipe-empty';
-          emptyCell.setAttribute('aria-hidden', 'true');
-        }
-        pipeGrid.appendChild(emptyCell);
-        continue;
-      }
-      const cell = document.createElement('button');
-      cell.type = 'button';
-      cell.className = 'pipe-cell';
-      if (index === 0) cell.classList.add('is-source');
-      if (index === 8) cell.classList.add('is-drain');
-      cell.dataset.pipeIndex = String(index);
-      cell.innerHTML = '<span class="pipe-arm north"></span><span class="pipe-arm east"></span><span class="pipe-arm south"></span><span class="pipe-arm west"></span><span class="pipe-string"></span><span class="pipe-leak"></span><span class="pipe-impeller"></span><span class="pipe-barrier"></span><span class="pipe-core" data-flow-glyph=""></span>';
-      cell.addEventListener('click', () => rotatePipe(index));
-      cell.addEventListener('keydown', event => {
-        if (['ArrowLeft', 'ArrowDown'].includes(event.key)) {
-          event.preventDefault();
-          rotatePipe(index, -1);
-        } else if (['ArrowRight', 'ArrowUp', ' '].includes(event.key)) {
-          event.preventDefault();
-          rotatePipe(index);
-        }
-      });
-      pipeButtons[index] = cell;
-      pipeGrid.appendChild(cell);
-    }
+    renderPipeGridCells();
     updatePipePuzzle();
   }
 
@@ -997,6 +1116,32 @@
       ctx.shadowBlur = 0;
       ctx.fillStyle = 'rgba(242, 255, 248, .78)';
       ctx.fillRect(-2, -item.size * 0.45, 2, 4);
+    } else if (item.type === 'gear') {
+      const teeth = 8;
+      const outer = item.size;
+      const inner = item.size * 0.72;
+      ctx.fillStyle = '#6f6556';
+      ctx.strokeStyle = '#e08b51';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i < teeth * 2; i += 1) {
+        const radius = i % 2 === 0 ? outer : inner;
+        const angle = (i * Math.PI) / teeth;
+        const px = Math.cos(angle) * radius;
+        const py = Math.sin(angle) * radius;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#252d29';
+      ctx.beginPath();
+      ctx.arc(0, 0, item.size * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#d1bd8e';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
     } else {
       ctx.fillStyle = '#86918b';
       ctx.fillRect(-3, -item.size * 0.35, 6, item.size * 1.35);
@@ -1057,13 +1202,95 @@
     particles = particles.filter(particle => particle.life > 0);
   }
 
+  function drawSteamVents(time) {
+    for (const vent of steamVents) {
+      const width = 56;
+      const left = vent.x - width / 2;
+      ctx.save();
+      if (vent.warnTimer > 0) {
+        const pulse = 0.28 + Math.abs(Math.sin(time * 0.015)) * 0.38;
+        ctx.fillStyle = `rgba(240, 138, 93, ${pulse * 0.42})`;
+        ctx.fillRect(left, H - 150, width, 150);
+        ctx.strokeStyle = `rgba(240, 138, 93, ${pulse + 0.2})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.strokeRect(left, H - 150, width, 150);
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#f6c989';
+        ctx.font = 'bold 9px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('STEAM', vent.x, H - 156);
+      } else if (vent.activeTimer > 0) {
+        const intensity = Math.min(1, vent.activeTimer / 0.25);
+        const grad = ctx.createLinearGradient(vent.x, H, vent.x, H - 220);
+        grad.addColorStop(0, `rgba(255, 240, 220, ${0.9 * intensity})`);
+        grad.addColorStop(0.45, `rgba(240, 138, 93, ${0.72 * intensity})`);
+        grad.addColorStop(1, 'rgba(240, 138, 93, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(left, H - 220, width, 220);
+        ctx.fillStyle = `rgba(255, 250, 240, ${0.8 * intensity})`;
+        ctx.fillRect(vent.x - 10, H - 205, 20, 205);
+      }
+      ctx.fillStyle = '#38302a';
+      ctx.fillRect(left - 4, H - 12, width + 8, 12);
+      ctx.fillStyle = vent.activeTimer > 0 ? '#f08a5d' : '#b18a5c';
+      for (let gx = left + 4; gx < left + width - 4; gx += 10) {
+        ctx.fillRect(gx, H - 9, 5, 6);
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawFinalChallengeHud() {
+    if (!isFinalChallenge || (state !== 'running' && state !== 'paused')) return;
+    const phaseInfo = FC.getPhaseForElapsed(finalShiftElapsed);
+    const activePumpCount = pumps.filter(pump => pump.flow >= 0.45).length;
+    const overdrive = activePumpCount === pumps.length;
+    const progress = Math.max(0, Math.min(1, 1 - levelRemaining / FC.FINAL_SHIFT_DURATION));
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(13, 21, 21, .76)';
+    ctx.fillRect(20, 14, 248, 28);
+    ctx.strokeStyle = overdrive ? '#d7f47c' : 'rgba(240, 190, 116, .55)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(20, 14, 248, 28);
+    ctx.fillStyle = '#f0be74';
+    ctx.font = 'bold 9px monospace';
+    ctx.fillText(`FINAL · PHASE ${phaseInfo.id}/3 — ${phaseInfo.name}`, 30, 31);
+
+    // Progress bar along top center with breach marker at 50%
+    const barX = 286;
+    const barW = 388;
+    const barY = 23;
+    ctx.fillStyle = 'rgba(13, 21, 21, .72)';
+    ctx.fillRect(barX, barY, barW, 8);
+    ctx.fillStyle = overdrive ? '#d7f47c' : '#78d7df';
+    ctx.fillRect(barX, barY, barW * progress, 8);
+    ctx.fillStyle = finalBreachTriggered ? '#78d7df' : '#f08a5d';
+    ctx.fillRect(barX + barW * 0.5 - 1, barY - 3, 2, 14);
+    ctx.strokeStyle = 'rgba(215, 227, 216, .28)';
+    ctx.strokeRect(barX, barY, barW, 8);
+
+    ctx.fillStyle = 'rgba(13, 21, 21, .76)';
+    ctx.fillRect(W - 196, 14, 176, 28);
+    ctx.strokeStyle = overdrive ? '#d7f47c' : 'rgba(120, 215, 223, .45)';
+    ctx.strokeRect(W - 196, 14, 176, 28);
+    ctx.fillStyle = overdrive ? '#d7f47c' : '#78d7df';
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(overdrive ? 'OVERDRIVE ×3 ACTIVE' : `PUMPS ACTIVE ${activePumpCount} / 3`, W - 108, 31);
+    ctx.restore();
+  }
+
   function render(time = 0) {
     drawBackground(time);
     drawPipeFlow(time);
     pumps.forEach(drawPump);
+    drawSteamVents(time);
     for (const item of objects) drawObject(item);
     drawParticles();
     drawPlayer(time);
+    drawFinalChallengeHud();
     if (state === 'ready') {
       ctx.fillStyle = 'rgba(235, 223, 180, .78)';
       ctx.font = '10px monospace';
@@ -1077,6 +1304,7 @@
 
   function spawnObject() {
     const intakePump = pumps[0];
+    const phaseInfo = isFinalChallenge ? FC.getPhaseForElapsed(finalShiftElapsed) : null;
     const water = Math.random() < 0.27 + intakePump.flow * 0.28 + (pressureImpellerEnabled ? 0.08 : 0);
     const activePumps = pumps.filter(pump => pump.flow > 0.25);
     const sourcePump = water && activePumps.length
@@ -1084,15 +1312,44 @@
       : null;
     const leakIndex = sourcePump ? pumps.indexOf(sourcePump) : Math.floor(Math.random() * leakPoints.length);
     const leakX = leakPoints[leakIndex];
+    const isGear = !water && isFinalChallenge && Math.random() < phaseInfo.gearChance;
     objects.push({
-      type: water ? 'water' : 'bolt',
+      type: water ? 'water' : isGear ? 'gear' : 'bolt',
       x: water ? leakX + (Math.random() - 0.5) * 12 : 45 + Math.random() * (W - 90),
-      y: water ? 230 : -25,
-      size: water ? 9 : 13 + Math.random() * 5,
-      speed: (water ? 175 : 205) + Math.min(elapsed * 3.2, 230) + Math.random() * 45,
+      y: water ? 230 : -28,
+      size: water ? 9 : isGear ? 19 + Math.random() * 4 : 13 + Math.random() * 5,
+      speed: (water ? 175 : isGear ? 150 : 205) + Math.min(elapsed * 2.6, 210) + Math.random() * 40,
       rotation: Math.random() * Math.PI * 2,
-      spin: (Math.random() - 0.5) * 2.8
+      spin: isGear ? (Math.random() < 0.5 ? -1 : 1) * (1.8 + Math.random() * 1.4) : (Math.random() - 0.5) * 2.8
     });
+  }
+
+  function spawnSteamVent() {
+    const phaseInfo = FC.getPhaseForElapsed(finalShiftElapsed);
+    const count = phaseInfo.id >= 3 ? 2 : 1;
+    const lanes = FC.FINAL_VENT_LANES.slice();
+    for (let i = 0; i < count && lanes.length; i += 1) {
+      const pick = Math.floor(Math.random() * lanes.length);
+      const x = lanes.splice(pick, 1)[0];
+      steamVents.push({ x, warnTimer: 1.45, activeTimer: 0.75 });
+    }
+    playSound('pump-filter');
+  }
+
+  function triggerEmergencyBreach() {
+    if (!isFinalChallenge || state !== 'running') return;
+    savedComboBeforeBreach = { count: comboCount, multiplier: comboMultiplier, remaining: comboRemaining };
+    state = 'puzzling';
+    screenMode = 'pipePuzzle';
+    setStatus('BREACH PATCH');
+    hideHint();
+    pauseButton.disabled = true;
+    pauseBadge.hidden = true;
+    pipePuzzle.hidden = false;
+    buildConfiguredPipePuzzle(FC.BREACH_PUZZLE_CONFIG, 'breach');
+    displayedSecond = -1;
+    updateLevelHud();
+    playSound('hit');
   }
 
   function burst(x, y, color, count = 10, shape = 'spark') {
@@ -1130,6 +1387,25 @@
       completeLevel();
       return;
     }
+    if (isFinalChallenge) {
+      finalShiftElapsed += delta;
+      const phaseInfo = FC.getPhaseForElapsed(finalShiftElapsed);
+      if (phaseInfo.id !== finalPhase) {
+        finalPhase = phaseInfo.id;
+        showHint(`PHASE ${finalPhase}/3 — ${phaseInfo.name}! Hazards intensify. Spin all 3 pumps for Overdrive ×3!`, 4.2);
+        playSound('combo');
+      }
+      if (!finalBreachTriggered && levelRemaining <= FC.FINAL_BREACH_TRIGGER_REMAINING) {
+        finalBreachTriggered = true;
+        triggerEmergencyBreach();
+        return;
+      }
+      ventClock += delta;
+      if (ventClock >= phaseInfo.ventInterval) {
+        ventClock = 0;
+        spawnSteamVent();
+      }
+    }
     updateLevelHud();
     if (hintRemaining > 0) {
       hintRemaining = Math.max(0, hintRemaining - delta);
@@ -1140,7 +1416,10 @@
       if (comboRemaining === 0) resetCombo();
     }
     spawnClock += delta;
-    const spawnEvery = Math.max(0.34, 0.82 - elapsed * 0.006);
+    const baseSpawn = Math.max(0.34, 0.82 - elapsed * 0.006);
+    const spawnEvery = isFinalChallenge
+      ? Math.max(0.30, 0.72 * FC.getPhaseForElapsed(finalShiftElapsed).spawnScale)
+      : baseSpawn;
     if (spawnClock >= spawnEvery) {
       spawnClock = 0;
       spawnObject();
@@ -1160,15 +1439,22 @@
     player.x = Math.max(25, Math.min(W - 25, player.x));
     player.invulnerable = Math.max(0, player.invulnerable - delta);
 
+    const overdrive = isFinalChallenge && pumps.every(pump => pump.flow >= 0.45);
     for (const item of objects) {
-      const filterEffect = item.type === 'bolt' ? 1 - pumps[1].flow * 0.45 : 1;
+      const filterEffect = item.type === 'bolt'
+        ? 1 - pumps[1].flow * 0.45
+        : item.type === 'gear' ? 1 - pumps[1].flow * 0.35 : 1;
       item.y += item.speed * filterEffect * delta;
       item.rotation += item.spin * delta;
       const hitDistance = item.size + player.radius * 0.72;
       if (Math.hypot(item.x - player.x, item.y - player.y) < hitDistance) {
         if (item.type === 'water') {
           const combo = registerComboAction();
-          const pumpMultiplier = pumps[2].flow >= 0.6 ? 2 : 1;
+          if (isFinalChallenge) {
+            finalDropsCaught += 1;
+            finalPeakCombo = Math.max(finalPeakCombo, combo.multiplier);
+          }
+          const pumpMultiplier = overdrive ? 3 : pumps[2].flow >= 0.6 ? 2 : 1;
           const points = 100 * pumpMultiplier * combo.multiplier;
           score += points;
           scoreText.textContent = formatScore(score);
@@ -1180,10 +1466,10 @@
           burst(item.x, item.y, '#78d7df', 14, 'droplet');
           if (combo.tierUp) playSound('combo');
           const comboHint = combo.multiplier > 1 ? `Combo x${combo.multiplier}! Keep the chain going.` : 'Nice catch! Keep clear of the loose bolts.';
-          showHint(pumpMultiplier > 1 ? `Pressure bonus! ${comboHint}` : comboHint, 2.5);
+          showHint(overdrive ? `Overdrive ×3! ${comboHint}` : pumpMultiplier > 1 ? `Pressure bonus! ${comboHint}` : comboHint, 2.5);
           playSound('collect');
           item.remove = true;
-        } else {
+        } else if (player.invulnerable <= 0) {
           playSound('hit');
           hideHint();
           endRun();
@@ -1194,6 +1480,22 @@
       if (item.y > H + 30) item.remove = true;
     }
     objects = objects.filter(item => !item.remove);
+
+    for (const vent of steamVents) {
+      if (vent.warnTimer > 0) {
+        vent.warnTimer = Math.max(0, vent.warnTimer - delta);
+      } else {
+        vent.activeTimer -= delta;
+        if (vent.activeTimer > 0 && player.invulnerable <= 0 && Math.abs(player.x - vent.x) < 28 + player.radius * 0.6) {
+          playSound('hit');
+          hideHint();
+          endRun();
+          burst(player.x, player.y, '#f08a5d', 26);
+          return;
+        }
+      }
+    }
+    steamVents = steamVents.filter(vent => vent.warnTimer > 0 || vent.activeTimer > 0);
 
     updateParticles(delta);
   }
@@ -1216,14 +1518,26 @@
 
   function updatePipeTimer(delta) {
     routeElapsed += delta;
-    const barrierWasOpen = pipeBarrier ? pipeBarrier.open : false;
-    if (pipeBarrier) pipeBarrier.open = routeElapsed % pipeBarrierPeriod < pipeBarrierOpenDuration;
+    let barrierChanged = false;
+    if (pipeBarriers.length) {
+      for (const barrier of pipeBarriers) {
+        const nextOpen = FC.isBarrierOpenAt(barrier, routeElapsed);
+        if (nextOpen !== barrier.open) {
+          barrier.open = nextOpen;
+          barrierChanged = true;
+        }
+      }
+    } else if (pipeBarrier) {
+      const barrierWasOpen = pipeBarrier.open;
+      pipeBarrier.open = routeElapsed % pipeBarrierPeriod < pipeBarrierOpenDuration;
+      barrierChanged = pipeBarrier.open !== barrierWasOpen;
+    }
     routeRemaining = Math.max(0, routeRemaining - delta);
     if (routeRemaining <= 0.001) {
       expirePipeRoute();
       return;
     }
-    if (pipeBarrier && pipeBarrier.open !== barrierWasOpen) {
+    if (barrierChanged) {
       updatePipePuzzle();
       if (state !== 'puzzling') return;
     }
@@ -1247,9 +1561,19 @@
       scoreText.textContent = formatScore(score);
     }
     currentLevel = level;
-    elapsed = (level - 1) * levelDuration;
-    levelRemaining = levelDuration;
-    routeRemaining = routeDuration;
+    isFinalChallenge = level >= FC.FINAL_LEVEL;
+    finalBreachTriggered = false;
+    finalShiftElapsed = 0;
+    finalPhase = 1;
+    finalDropsCaught = 0;
+    finalPeakCombo = 1;
+    finalBreachBonus = 0;
+    savedComboBeforeBreach = null;
+    steamVents = [];
+    ventClock = 0;
+    elapsed = isFinalChallenge ? 0 : (level - 1) * levelDuration;
+    levelRemaining = isFinalChallenge ? FC.FINAL_SHIFT_DURATION : levelDuration;
+    routeRemaining = isFinalChallenge ? FC.FINAL_ROUTE_DURATION : routeDuration;
     state = 'puzzling';
     displayedSecond = -1;
     updateLevelHud();
@@ -1273,15 +1597,27 @@
     pauseBadge.hidden = true;
     pauseButton.disabled = true;
     pipePuzzle.hidden = false;
-    buildPipePuzzle();
+    if (isFinalChallenge) {
+      buildConfiguredPipePuzzle(FC.MASTER_PUZZLE_CONFIG, 'final');
+    } else {
+      buildPipePuzzle();
+    }
+  }
+
+  function beginFinalChallenge() {
+    currentRunId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    beginLevel(FC.FINAL_LEVEL, true);
   }
 
   function completePipePuzzle() {
     if (state !== 'puzzling') return;
+    const wasBreach = puzzleMode === 'breach';
     const connectedRoute = tracePipeRoute();
     pressureImpellerEnabled = pipeTiles.some((tile, index) => tile && tile.type === 'impeller' && connectedRoute.has(index));
     const baseRouteBonus = Math.ceil(routeRemaining) * routeBonusPerSecond;
-    const routeBonus = pressureImpellerEnabled ? Math.floor(baseRouteBonus * 1.5) : baseRouteBonus;
+    const routeBonus = (pressureImpellerEnabled ? Math.floor(baseRouteBonus * 1.5) : baseRouteBonus)
+      + (wasBreach ? FC.FINAL_BREACH_BONUS : 0);
+    if (wasBreach) finalBreachBonus = routeBonus;
     score += routeBonus;
     scoreText.textContent = formatScore(score);
     if (routeRemaining >= 25) awardAchievement('quick-fitter');
@@ -1289,18 +1625,38 @@
     checkScoreAchievements();
     pulseScore();
     showScorePopup(W / 2, H / 2, routeBonus);
-    burst(W / 2, H / 2, '#d7f47c', 18);
+    burst(W / 2, H / 2, wasBreach ? '#78d7df' : '#d7f47c', wasBreach ? 24 : 18);
     state = 'running';
     screenMode = 'playing';
+    puzzleMode = 'standard';
     pipePuzzle.hidden = true;
+    pipePuzzle.classList.remove('is-final', 'is-emergency');
+    pipeGrid.classList.remove('is-final');
     setStatus('IN FLIGHT');
     displayedSecond = -1;
     updateLevelHud();
     pauseButton.disabled = false;
     pauseButton.setAttribute('aria-label', 'Pause game');
-    registerComboAction();
-    const impellerHint = pressureImpellerEnabled ? ' Impeller pressure is boosting water flow.' : '';
-    showHint(`Fast route! +${routeBonus} bonus points.${impellerHint} Intake Q/E boosts drops; Filter R/F slows bolts.`, 5);
+    if (wasBreach) {
+      objects = [];
+      steamVents = [];
+      player.invulnerable = 2.2;
+      if (savedComboBeforeBreach && savedComboBeforeBreach.count > 0) {
+        comboCount = savedComboBeforeBreach.count;
+        comboMultiplier = savedComboBeforeBreach.multiplier;
+        comboRemaining = 5.5;
+        updateComboHud();
+      }
+      savedComboBeforeBreach = null;
+      const combo = registerComboAction();
+      finalPeakCombo = Math.max(finalPeakCombo, combo.multiplier);
+      showHint(`Breach sealed! +${routeBonus} bonus. Hazards cleared — push to the finish!`, 4.5);
+    } else {
+      registerComboAction();
+      const impellerHint = pressureImpellerEnabled ? ' Impeller pressure is boosting water flow.' : '';
+      const finalHint = isFinalChallenge ? ' Watch for gears & steam vents; all 3 pumps trigger Overdrive ×3!' : ' Intake Q/E boosts drops; Filter R/F slows bolts.';
+      showHint(`Fast route! +${routeBonus} bonus points.${impellerHint}${finalHint}`, 5);
+    }
     playSound('clear');
   }
 
@@ -1310,40 +1666,60 @@
   }
 
   function restartCurrentLevel() {
-    if (state === 'over') currentRunId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    if (!currentRunId || state === 'over' || state === 'levelComplete' || state === 'finalComplete') {
+      currentRunId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    }
+    pauseBadge.hidden = true;
     beginLevel(currentLevel, true);
   }
 
   function completeLevel() {
     if (state !== 'running') return;
     if (currentLevel >= 3) awardAchievement('pipe-veteran');
+    if (isFinalChallenge) awardAchievement('final-engineer');
     saveLeaderboardEntry();
-    state = 'levelComplete';
-    screenMode = 'levelComplete';
     updateLevelHud();
     hideHint();
     playSound('clear');
-    highestUnlockedLevel = Math.max(highestUnlockedLevel, currentLevel + 1);
+    steamVents = [];
+    highestUnlockedLevel = Math.min(FC.FINAL_LEVEL, Math.max(highestUnlockedLevel, currentLevel + 1));
     localStorage.setItem(unlockedLevelKey, String(highestUnlockedLevel));
     if (score > best) {
       best = score;
       localStorage.setItem(storageKey, String(best));
       bestText.textContent = formatScore(best);
     }
-    setStatus('LEVEL CLEAR');
     pauseButton.disabled = true;
     pipePuzzle.hidden = true;
-    screenKicker.textContent = `LEVEL ${formatLevel(currentLevel)} COMPLETE`;
-    screenTitle.innerHTML = 'LEVEL<br><em>CLEAR.</em>';
-    screenCopy.innerHTML = `You saved ${formatScore(score)} points.<br>Level ${formatLevel(currentLevel + 1)} is now unlocked.`;
-    startButton.querySelector('span:first-child').textContent = `PLAY LEVEL ${formatLevel(currentLevel + 1)}`;
-    menuOptions.hidden = true;
+    pipePuzzle.classList.remove('is-final', 'is-emergency');
+    pipeGrid.classList.remove('is-final');
     instructionsPanel.hidden = true;
     recordsPanel.hidden = true;
-    screen.classList.remove('is-records');
-    screen.classList.remove('is-instructions');
-    screen.classList.remove('is-hidden');
+    screen.classList.remove('is-records', 'is-instructions', 'is-hidden');
     pauseBadge.hidden = true;
+    if (isFinalChallenge) {
+      state = 'finalComplete';
+      screenMode = 'finalComplete';
+      setStatus('SHIFT SAVED');
+      screenKicker.textContent = 'FINAL CHALLENGE COMPLETE';
+      screenTitle.innerHTML = 'WORKSHOP<br><em>SAVED.</em>';
+      screenCopy.innerHTML = `Score ${formatScore(score)} · Peak combo ×${finalPeakCombo} · ${finalDropsCaught} drops saved.<br>Breach patch bonus: +${finalBreachBonus}.`;
+      startButton.querySelector('span:first-child').textContent = 'PLAY FINAL AGAIN';
+      menuOptions.hidden = false;
+      return;
+    }
+    state = 'levelComplete';
+    screenMode = 'levelComplete';
+    setStatus('LEVEL CLEAR');
+    screenKicker.textContent = `LEVEL ${formatLevel(currentLevel)} COMPLETE`;
+    screenTitle.innerHTML = 'LEVEL<br><em>CLEAR.</em>';
+    screenCopy.innerHTML = currentLevel + 1 === FC.FINAL_LEVEL
+      ? `You saved ${formatScore(score)} points.<br>Final Challenge (Level ${formatLevel(FC.FINAL_LEVEL)}) is unlocked!`
+      : `You saved ${formatScore(score)} points.<br>Level ${formatLevel(currentLevel + 1)} is now unlocked.`;
+    startButton.querySelector('span:first-child').textContent = currentLevel + 1 === FC.FINAL_LEVEL
+      ? 'ENTER FINAL CHALLENGE'
+      : `PLAY LEVEL ${formatLevel(currentLevel + 1)}`;
+    menuOptions.hidden = true;
   }
 
   function endRun() {
@@ -1363,9 +1739,11 @@
     }
     screenKicker.textContent = 'SHIFT COMPLETE';
     screenTitle.innerHTML = 'SHIFT<br><em>OVER.</em>';
-    screenCopy.innerHTML = `Shift ended on level ${formatLevel(currentLevel)}.<br>You saved ${formatScore(score)} points.`;
-    startButton.querySelector('span:first-child').textContent = 'RUN IT BACK';
-    menuOptions.hidden = true;
+    screenCopy.innerHTML = isFinalChallenge
+      ? `Final Challenge ended on Phase ${finalPhase}/3.<br>You saved ${formatScore(score)} points (${finalDropsCaught} drops).`
+      : `Shift ended on level ${formatLevel(currentLevel)}.<br>You saved ${formatScore(score)} points.`;
+    startButton.querySelector('span:first-child').textContent = isFinalChallenge ? 'RETRY FINAL' : 'RUN IT BACK';
+    menuOptions.hidden = !isFinalChallenge;
     instructionsPanel.hidden = true;
     recordsPanel.hidden = true;
     screen.classList.remove('is-records');
@@ -1377,11 +1755,20 @@
   function showMainMenu() {
     state = 'ready';
     screenMode = 'menu';
+    puzzleMode = 'standard';
+    isFinalChallenge = false;
+    steamVents = [];
+    hideHint();
+    pauseBadge.hidden = true;
+    pauseButton.disabled = true;
     pipePuzzle.hidden = true;
+    pipePuzzle.classList.remove('is-final', 'is-emergency');
+    pipeGrid.classList.remove('is-final');
     recordsPanel.hidden = true;
     screen.classList.remove('is-records');
     screen.classList.remove('is-instructions');
     setStatus('READY');
+    updateLevelHud();
     screenKicker.textContent = 'WORKSHOP SESSION / 01';
     screenTitle.innerHTML = 'NIGHT<br><em>SHIFT.</em>';
     screenCopy.innerHTML = `Clock's out. The workshop isn't.<br>Level ${formatLevel(highestUnlockedLevel)} is unlocked.`;
@@ -1423,7 +1810,7 @@
   function showExitMessage() {
     screenMode = 'exit';
     recordsPanel.hidden = true;
-    screen.classList.remove('is-records');
+    screen.classList.remove('is-records', 'is-instructions');
     screenKicker.textContent = 'TRANSMISSION COMPLETE';
     screenTitle.innerHTML = 'FLY<br><em>WELL.</em>';
     screenCopy.textContent = 'You can close this tab to leave the game.';
@@ -1434,6 +1821,14 @@
 
   function handlePrimaryAction() {
     if (screenMode === 'pipePuzzle') return;
+    if (screenMode === 'finalComplete') {
+      beginFinalChallenge();
+      return;
+    }
+    if (screenMode === 'gameover' && isFinalChallenge) {
+      beginFinalChallenge();
+      return;
+    }
     if (screenMode === 'levelComplete') {
       beginLevel(currentLevel + 1);
       return;
@@ -1464,6 +1859,7 @@
   startButton.addEventListener('click', handlePrimaryAction);
   instructionsButton.addEventListener('click', showInstructions);
   recordsButton.addEventListener('click', showRecords);
+  finalButton.addEventListener('click', beginFinalChallenge);
   exitButton.addEventListener('click', showExitMessage);
   soundButton.addEventListener('click', toggleSound);
   pipeReset.addEventListener('click', resetPipePuzzle);
