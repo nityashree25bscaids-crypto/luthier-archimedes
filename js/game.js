@@ -99,7 +99,9 @@
     tee: ['n', 'e', 'w'],
     crossover: ['n', 'e', 's', 'w'],
     cap: ['n'],
-    valve: ['n', 's']
+    valve: ['n', 's'],
+    leak: ['n', 's'],
+    impeller: ['n', 's']
   };
   const pipeRouteLayouts = [
     [0, 1, 4, 7, 8],
@@ -115,6 +117,7 @@
   let pipeObstacles = new Set();
   let pipeBarrier = null;
   let routeElapsed = 0;
+  let pressureImpellerEnabled = false;
   const pipeBarrierPeriod = 6;
   const pipeBarrierOpenDuration = 2.2;
   let pipeTurnLimit = 0;
@@ -261,7 +264,8 @@
           : ports.length === 4 ? 'crossover'
             : pipeOpposites[ports[0]] === ports[1] ? 'straight' : 'elbow';
     }
-    const basePorts = pipeTypePorts[type];
+    const routeShapePorts = pipeOpposites[ports[0]] === ports[1] ? ['n', 's'] : ['n', 'e'];
+    const basePorts = type === 'leak' || type === 'impeller' ? routeShapePorts : pipeTypePorts[type];
     let solutionRotation = 0;
     for (let rotation = 0; rotation < 4; rotation += 1) {
       const rotatedPorts = getPipePorts({ basePorts, rotation });
@@ -275,7 +279,7 @@
       : null;
     return {
       type,
-      label: type === 'valve' ? 'Check valve' : type[0].toUpperCase() + type.slice(1),
+      label: type === 'valve' ? 'Check valve' : type === 'leak' ? 'Leaking coupling' : type === 'impeller' ? 'Impeller' : type[0].toUpperCase() + type.slice(1),
       basePorts,
       solutionRotation,
       baseFlowPort,
@@ -285,6 +289,7 @@
   }
 
   function getPipeExits(tile, entryPort) {
+    if (tile.type === 'leak' && tile.leaking) return [];
     const ports = getPipePorts(tile);
     if (!ports.includes(entryPort)) return [];
     if (tile.type === 'crossover') {
@@ -347,6 +352,13 @@
       updatePipePuzzle();
       return;
     }
+    if (tile.leaking) {
+      tile.leaking = false;
+      pipeTurnsRemaining -= 1;
+      playSound('pipe-turn');
+      updatePipePuzzle();
+      return;
+    }
     tile.rotation = (tile.rotation + direction + 4) % 4;
     pipeTurnsRemaining -= 1;
     playSound('pipe-turn');
@@ -367,6 +379,7 @@
       if (tile) {
         tile.rotation = tile.startRotation;
         tile.tensioned = tile.startTensioned;
+        tile.leaking = tile.startLeaking;
       }
     });
     pipeTurnsRemaining = pipeTurnLimit;
@@ -383,6 +396,7 @@
       button.dataset.kind = tile.type;
       button.dataset.rotation = String(tile.rotation);
       button.dataset.tensioned = String(tile.tensioned);
+      button.dataset.leaking = String(tile.leaking);
       button.dataset.barrier = pipeBarrier && pipeBarrier.fromIndex === index ? pipeBarrier.direction : '';
       button.dataset.barrierOpen = String(Boolean(pipeBarrier && pipeBarrier.open));
       const flowDirection = tile.type === 'valve'
@@ -392,13 +406,16 @@
       button.querySelector('.pipe-core').setAttribute('data-flow-glyph', flowGlyphs[flowDirection] || '');
       button.classList.toggle('is-connected', connected.has(index));
       button.classList.toggle('is-tensioned', tile.tensioned);
+      button.classList.toggle('is-leaking', tile.leaking);
       const role = tile.isDecoy ? 'decoy ' : '';
       const valveFlow = flowDirection ? `, flow arrow ${flowGlyphs[flowDirection]}` : '';
       const stringStatus = tile.tensioned ? ', held by a tension string; rotate once to release' : '';
+      const leakStatus = tile.leaking ? ', leaking; activate once to seal' : '';
+      const impellerStatus = tile.type === 'impeller' ? ', boosts water pressure when connected' : '';
       const barrierStatus = pipeBarrier && pipeBarrier.fromIndex === index ? `, moving barrier ${pipeBarrier.open ? 'open' : 'closed'}` : '';
       button.setAttribute('aria-label', tile.type === 'crossover'
         ? `${role}Crossover fitting, horizontal and vertical channels stay separate.`
-        : `${role}${tile.label} fitting, ports ${ports.join(' and ')}${valveFlow}${stringStatus}${barrierStatus}. Activate to rotate.`);
+        : `${role}${tile.label} fitting, ports ${ports.join(' and ')}${valveFlow}${stringStatus}${leakStatus}${impellerStatus}${barrierStatus}. Activate to rotate.`);
       button.disabled = state !== 'puzzling' || pipeTurnsRemaining <= 0 || tile.type === 'crossover';
     });
     pipeTurns.textContent = `TURNS ${String(pipeTurnsRemaining).padStart(2, '0')}`;
@@ -406,11 +423,14 @@
     pipePuzzle.classList.toggle('is-low-turns', pipeTurnsRemaining <= 3);
     pipeProgress.textContent = `${connected.size} / ${pipeTiles.filter(Boolean).length} CONNECTED`;
     const waitingForBarrier = pipeBarrier && !pipeBarrier.open && hasPipeConnection(tracePipeRoute(true));
+    const activeLeak = pipeTiles.some((tile, index) => tile && tile.leaking && connected.has(index));
     if (hasPipeConnection(connected)) {
       pipeFeedback.textContent = 'Route complete. Starting the pumps.';
       completePipePuzzle();
     } else if (waitingForBarrier) {
       pipeFeedback.textContent = 'The moving barrier is closed. Hold the route until it opens.';
+    } else if (activeLeak) {
+      pipeFeedback.textContent = 'Water is escaping. Seal the leaking coupling to restore pressure.';
     } else if (connected.size) {
       pipeFeedback.textContent = 'Good. Extend the highlighted route to the drain.';
     } else if (pipeTurnsRemaining === 0) {
@@ -442,6 +462,12 @@
     if (teePathIndex === valvePathIndex || teePathIndex === crossoverPathIndex) {
       teePathIndex = routeLayout.findIndex((_, pathIndex) => pathIndex > 0 && pathIndex < routeLayout.length - 1 && pathIndex !== valvePathIndex && pathIndex !== crossoverPathIndex);
     }
+    const remainingRouteIndexes = routeLayout
+      .map((_, pathIndex) => pathIndex)
+      .filter(pathIndex => pathIndex > 0 && pathIndex < routeLayout.length - 1
+        && pathIndex !== valvePathIndex && pathIndex !== crossoverPathIndex && pathIndex !== teePathIndex);
+    const leakPathIndex = currentLevel >= 4 ? remainingRouteIndexes.shift() ?? -1 : -1;
+    const impellerPathIndex = currentLevel >= 6 ? remainingRouteIndexes.shift() ?? -1 : -1;
     const tensionTarget = currentLevel >= 2 ? Math.min(1 + Math.floor((currentLevel - 2) / 2), routeLayout.length - 2) : 0;
     const tensionPathIndexes = [];
     for (let pathIndex = 1; pathIndex < routeLayout.length - 1 && tensionPathIndexes.length < tensionTarget; pathIndex += 1) {
@@ -454,11 +480,14 @@
       const outgoing = nextIndex === null ? 'e' : getPipeMovement(cellIndex, nextIndex);
       const kind = pathIndex === valvePathIndex ? 'valve'
         : pathIndex === crossoverPathIndex ? 'crossover'
-          : pathIndex === teePathIndex ? 'tee' : 'auto';
+          : pathIndex === teePathIndex ? 'tee'
+            : pathIndex === leakPathIndex ? 'leak'
+              : pathIndex === impellerPathIndex ? 'impeller' : 'auto';
       const tile = createPipeTile([incoming, outgoing], kind, outgoing);
       const scrambleTurns = 1 + Math.floor(Math.random() * 2);
       tile.rotation = (tile.solutionRotation - scrambleTurns + 4) % 4;
       tile.tensioned = tensionPathIndexes.includes(pathIndex);
+      tile.leaking = kind === 'leak';
       pipeTiles[cellIndex] = tile;
     });
     const availableCells = pipeTiles.map((tile, index) => tile ? null : index).filter(index => index !== null);
@@ -500,16 +529,19 @@
       if (tile) {
         tile.startRotation = tile.rotation;
         tile.startTensioned = Boolean(tile.tensioned);
+        tile.startLeaking = Boolean(tile.leaking);
       }
     });
     const movableRouteTiles = routeLayout.length - (crossoverPathIndex >= 0 ? 1 : 0);
-    pipeTurnLimit = (movableRouteTiles + decoyCount) * 2 + tensionPathIndexes.length;
+    pipeTurnLimit = (movableRouteTiles + decoyCount) * 2 + tensionPathIndexes.length + (leakPathIndex >= 0 ? 1 : 0);
     pipeTurnsRemaining = pipeTurnLimit;
     pipePuzzleLevel.textContent = formatLevel(currentLevel);
     const challengeTypes = [];
     if (currentLevel >= 3) challengeTypes.push('tee junctions');
     if (currentLevel >= 5) challengeTypes.push('one-way valves');
     if (currentLevel >= 7) challengeTypes.push('isolated crossovers');
+    if (leakPathIndex >= 0) challengeTypes.push('a leaking coupling to seal');
+    if (impellerPathIndex >= 0) challengeTypes.push('an impeller that boosts flow');
     if (tensionPathIndexes.length) challengeTypes.push('tension strings');
     if (pipeBarrier) challengeTypes.push('a timed moving barrier');
     if (decoyCount) challengeTypes.push(`${decoyCount} dead-end decoys`);
@@ -541,7 +573,7 @@
       if (index === 0) cell.classList.add('is-source');
       if (index === 8) cell.classList.add('is-drain');
       cell.dataset.pipeIndex = String(index);
-      cell.innerHTML = '<span class="pipe-arm north"></span><span class="pipe-arm east"></span><span class="pipe-arm south"></span><span class="pipe-arm west"></span><span class="pipe-string"></span><span class="pipe-barrier"></span><span class="pipe-core" data-flow-glyph=""></span>';
+      cell.innerHTML = '<span class="pipe-arm north"></span><span class="pipe-arm east"></span><span class="pipe-arm south"></span><span class="pipe-arm west"></span><span class="pipe-string"></span><span class="pipe-leak"></span><span class="pipe-impeller"></span><span class="pipe-barrier"></span><span class="pipe-core" data-flow-glyph=""></span>';
       cell.addEventListener('click', () => rotatePipe(index));
       cell.addEventListener('keydown', event => {
         if (['ArrowLeft', 'ArrowDown'].includes(event.key)) {
@@ -1032,7 +1064,7 @@
 
   function spawnObject() {
     const intakePump = pumps[0];
-    const water = Math.random() < 0.27 + intakePump.flow * 0.28;
+    const water = Math.random() < 0.27 + intakePump.flow * 0.28 + (pressureImpellerEnabled ? 0.08 : 0);
     const activePumps = pumps.filter(pump => pump.flow > 0.25);
     const sourcePump = water && activePumps.length
       ? activePumps[Math.floor(Math.random() * activePumps.length)]
@@ -1217,6 +1249,7 @@
       pump.flow = 0;
       pump.dragging = false;
     });
+    pressureImpellerEnabled = false;
     screenMode = 'pipePuzzle';
     setStatus('ROUTING');
     hideHint();
@@ -1232,7 +1265,10 @@
 
   function completePipePuzzle() {
     if (state !== 'puzzling') return;
-    const routeBonus = Math.ceil(routeRemaining) * routeBonusPerSecond;
+    const connectedRoute = tracePipeRoute();
+    pressureImpellerEnabled = pipeTiles.some((tile, index) => tile && tile.type === 'impeller' && connectedRoute.has(index));
+    const baseRouteBonus = Math.ceil(routeRemaining) * routeBonusPerSecond;
+    const routeBonus = pressureImpellerEnabled ? Math.floor(baseRouteBonus * 1.5) : baseRouteBonus;
     score += routeBonus;
     scoreText.textContent = formatScore(score);
     if (routeRemaining >= 25) awardAchievement('quick-fitter');
@@ -1250,7 +1286,8 @@
     pauseButton.disabled = false;
     pauseButton.setAttribute('aria-label', 'Pause game');
     registerComboAction();
-    showHint(`Fast route! +${routeBonus} bonus points. Intake Q/E boosts drops; Filter R/F slows bolts.`, 5);
+    const impellerHint = pressureImpellerEnabled ? ' Impeller pressure is boosting water flow.' : '';
+    showHint(`Fast route! +${routeBonus} bonus points.${impellerHint} Intake Q/E boosts drops; Filter R/F slows bolts.`, 5);
     playSound('clear');
   }
 
