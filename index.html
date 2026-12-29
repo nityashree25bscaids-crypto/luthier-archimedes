@@ -39,7 +39,7 @@
               <div><kbd>R</kbd><kbd>F</kbd><span>FILTER / SLOW BOLTS</span></div>
               <div><kbd>T</kbd><kbd>G</kbd><span>PRESSURE / DOUBLE SCORE</span></div>
               <div><span class="guide-icon shard-icon" aria-hidden="true"><i></i></span><span>WATER +100 / BOLTS END RUN</span></div>
-              <small>Connect the inlet to the drain before each level. Touch buttons steer; drag any pump wheel. P pauses; speaker toggles sound.</small>
+              <small>Connect the inlet to the drain before each level. Tees branch, crossovers stay separate, valves show flow direction. Reset a route if needed.</small>
             </div>
             <div class="menu-actions">
               <button class="primary-button" id="start-button" type="button"><span>START GAME</span><span aria-hidden="true">↗</span></button>
@@ -55,9 +55,9 @@
           <section class="pipe-puzzle" id="pipe-puzzle" aria-labelledby="pipe-puzzle-title" hidden>
             <div class="pipe-puzzle-kicker"><span>ROUTE CHECK / LEVEL <strong id="pipe-level">01</strong></span><span>REQUIRED</span></div>
             <h2 id="pipe-puzzle-title">Guide the water.</h2>
-            <p class="pipe-puzzle-copy">Rotate the fittings to connect the upper-left reservoir to the lower-right drain.</p>
+            <p class="pipe-puzzle-copy" id="pipe-puzzle-copy">Rotate the fittings to connect the upper-left reservoir to the lower-right drain.</p>
             <div class="pipe-grid" id="pipe-grid" role="group" aria-label="Pipe fittings"></div>
-            <div class="pipe-puzzle-meta"><span>CLICK / ENTER / ARROWS TO ROTATE</span><strong id="pipe-progress">0 / 5 CONNECTED</strong></div>
+            <div class="pipe-puzzle-meta"><span>CLICK / ENTER / ARROWS</span><strong id="pipe-turns">TURNS 00</strong><button class="pipe-reset" id="pipe-reset" type="button">RESET</button><strong id="pipe-progress">0 / 5 CONNECTED</strong></div>
             <p class="pipe-puzzle-feedback" id="pipe-feedback" aria-live="polite">Start at the inlet and follow the connected route to the drain.</p>
           </section>
         </div>

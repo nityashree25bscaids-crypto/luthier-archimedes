@@ -87,14 +87,23 @@ button { font: inherit; }
 .pipe-puzzle[hidden] { display: none; }
 .pipe-puzzle-kicker, .pipe-puzzle-meta { width: min(100%, 390px); display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font: 8px var(--mono); letter-spacing: .7px; }
 .pipe-puzzle-kicker strong, .pipe-puzzle-meta strong { color: var(--lime); font-weight: 500; }
+.pipe-puzzle-meta { width: min(100%, 430px); gap: 7px; letter-spacing: .5px; }
+.pipe-reset { padding: 3px 5px; border: 1px solid rgba(201, 177, 125, .45); color: #d3ddd4; background: transparent; font: 7px var(--mono); cursor: pointer; }
+.pipe-reset:hover:not(:disabled) { border-color: var(--lime); color: var(--lime); }
+.pipe-reset:disabled { opacity: .4; cursor: not-allowed; }
 .pipe-puzzle h2 { margin: 0; font-size: 24px; line-height: 1.05; font-weight: 500; }
 .pipe-puzzle-copy, .pipe-puzzle-feedback { max-width: 390px; margin: 0; color: #afbbb3; font-size: 10px; line-height: 1.4; }
 .pipe-grid { display: grid; grid-template-columns: repeat(3, 56px); gap: 5px; margin: 2px auto; }
 .pipe-cell, .pipe-empty { position: relative; width: 56px; height: 56px; border: 1px solid rgba(201, 177, 125, .45); background: #28332e; }
 .pipe-cell { padding: 0; cursor: pointer; touch-action: manipulation; }
+.pipe-cell:disabled { cursor: not-allowed; opacity: .58; }
 .pipe-cell:hover { background: #35433b; }
 .pipe-cell:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
 .pipe-cell.is-connected { border-color: #78d7df; box-shadow: inset 0 0 12px rgba(120, 215, 223, .16); }
+.pipe-cell.is-connected .pipe-core { animation: pipe-water-pulse 1.1s ease-in-out infinite alternate; }
+@keyframes pipe-water-pulse { to { box-shadow: 0 0 10px rgba(120, 215, 223, .85); } }
+.pipe-cell[data-kind="tee"] .pipe-core { width: 12px; height: 12px; border-radius: 2px; background: #a38e68; }
+.pipe-cell.is-connected[data-kind="tee"] .pipe-core { background: #4aa9ae; }
 .pipe-cell.is-source::before, .pipe-cell.is-drain::after { position: absolute; z-index: 3; color: var(--lime); font: 7px var(--mono); letter-spacing: .4px; }
 .pipe-cell.is-source::before { content: 'IN'; top: 2px; left: 3px; }
 .pipe-cell.is-drain::after { content: 'OUT'; right: 2px; bottom: 2px; color: #78d7df; }
@@ -107,6 +116,12 @@ button { font: inherit; }
 .pipe-cell[data-ports~="n"] .pipe-arm.north, .pipe-cell[data-ports~="e"] .pipe-arm.east, .pipe-cell[data-ports~="s"] .pipe-arm.south, .pipe-cell[data-ports~="w"] .pipe-arm.west { display: block; }
 .pipe-core { position: absolute; z-index: 2; top: 50%; left: 50%; width: 14px; height: 14px; border: 1px solid #d5c397; border-radius: 50%; background: #786949; transform: translate(-50%, -50%); }
 .pipe-cell.is-connected .pipe-core { border-color: #d3fbf7; background: #4aa9ae; }
+.pipe-cell[data-kind="crossover"] .pipe-core { width: 7px; height: 7px; border-radius: 2px; background: #352f27; }
+.pipe-cell[data-kind="crossover"] .pipe-core::after { content: '+'; position: absolute; inset: -5px; display: grid; place-items: center; color: #e4d4a9; font: 10px var(--mono); }
+.pipe-cell[data-kind="valve"] .pipe-core::after { content: attr(data-flow-glyph); position: absolute; inset: -5px; display: grid; place-items: center; color: #f0d796; font: 12px var(--mono); }
+.pipe-cell.is-connected[data-kind="valve"] .pipe-core::after { color: #e7ffff; }
+.pipe-cell[data-kind="cap"] .pipe-core { width: 11px; height: 11px; border-radius: 2px; }
+.pipe-puzzle.is-low-turns #pipe-turns, .pipe-puzzle.is-low-turns .pipe-puzzle-feedback { color: var(--orange); }
 .pipe-empty { border-style: dashed; border-color: rgba(201, 213, 196, .12); background: rgba(30, 40, 35, .35); }
 .pipe-puzzle-meta strong { white-space: nowrap; }
 .pipe-puzzle-feedback { min-height: 14px; color: #78d7df; }
@@ -201,6 +216,8 @@ kbd { display: inline-grid; place-items: center; min-width: 17px; height: 18px; 
   .game-hint { top: 9px; left: 9px; max-width: calc(100% - 18px); padding: 7px 8px; font-size: 9px; }
   .pipe-puzzle { gap: 4px; padding: 5px; }
   .pipe-puzzle-kicker, .pipe-puzzle-meta { width: 100%; font-size: 6px; }
+  .pipe-puzzle-meta { gap: 3px; font-size: 5px; letter-spacing: 0; }
+  .pipe-reset { padding: 3px; font-size: 6px; }
   .pipe-puzzle h2 { font-size: 17px; }
   .pipe-puzzle-copy, .pipe-puzzle-feedback { max-width: 250px; font-size: 8px; line-height: 1.25; }
   .pipe-grid { grid-template-columns: repeat(3, 38px); gap: 3px; margin: 0 auto; }

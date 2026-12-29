@@ -24,7 +24,10 @@
   const hintText = document.querySelector('#hint-text');
   const pipePuzzle = document.querySelector('#pipe-puzzle');
   const pipePuzzleLevel = document.querySelector('#pipe-level');
+  const pipePuzzleCopy = document.querySelector('#pipe-puzzle-copy');
   const pipeGrid = document.querySelector('#pipe-grid');
+  const pipeTurns = document.querySelector('#pipe-turns');
+  const pipeReset = document.querySelector('#pipe-reset');
   const pipeProgress = document.querySelector('#pipe-progress');
   const pipeFeedback = document.querySelector('#pipe-feedback');
   const W = canvas.width;
@@ -61,6 +64,14 @@
   const pipeDirections = ['n', 'e', 's', 'w'];
   const pipeMoves = { n: [-1, 0], e: [0, 1], s: [1, 0], w: [0, -1] };
   const pipeOpposites = { n: 's', e: 'w', s: 'n', w: 'e' };
+  const pipeTypePorts = {
+    straight: ['n', 's'],
+    elbow: ['n', 'e'],
+    tee: ['n', 'e', 'w'],
+    crossover: ['n', 'e', 's', 'w'],
+    cap: ['n'],
+    valve: ['n', 's']
+  };
   const pipeRouteLayouts = [
     [0, 1, 4, 7, 8],
     [0, 3, 4, 5, 8],
@@ -72,6 +83,8 @@
   ];
   let pipeTiles = Array(9).fill(null);
   let pipeButtons = Array(9).fill(null);
+  let pipeTurnLimit = 0;
+  let pipeTurnsRemaining = 0;
   const player = { x: W / 2, y: H - 74, radius: 17, speed: 390, invulnerable: 0 };
 
   bestText.textContent = formatScore(best);
@@ -112,9 +125,14 @@
     });
   }
 
-  function createPipeTile(ports, isDecoy = false) {
-    const isStraight = pipeOpposites[ports[0]] === ports[1];
-    const basePorts = isStraight ? ['n', 's'] : ['n', 'e'];
+  function createPipeTile(ports, type = 'auto', flowDirection = null, isDecoy = false) {
+    if (type === 'auto') {
+      type = ports.length === 1 ? 'cap'
+        : ports.length === 3 ? 'tee'
+          : ports.length === 4 ? 'crossover'
+            : pipeOpposites[ports[0]] === ports[1] ? 'straight' : 'elbow';
+    }
+    const basePorts = pipeTypePorts[type];
     let solutionRotation = 0;
     for (let rotation = 0; rotation < 4; rotation += 1) {
       const rotatedPorts = getPipePorts({ basePorts, rotation });
@@ -123,34 +141,57 @@
         break;
       }
     }
+    const baseFlowPort = type === 'valve' && flowDirection
+      ? pipeDirections[(pipeDirections.indexOf(flowDirection) - solutionRotation + 4) % 4]
+      : null;
     return {
-      label: isStraight ? 'Straight' : 'Elbow',
+      type,
+      label: type === 'valve' ? 'Check valve' : type[0].toUpperCase() + type.slice(1),
       basePorts,
       solutionRotation,
+      baseFlowPort,
       rotation: solutionRotation,
       isDecoy
     };
   }
 
+  function getPipeExits(tile, entryPort) {
+    const ports = getPipePorts(tile);
+    if (!ports.includes(entryPort)) return [];
+    if (tile.type === 'crossover') {
+      const straightThrough = pipeOpposites[entryPort];
+      return ports.includes(straightThrough) ? [straightThrough] : [];
+    }
+    if (tile.type === 'valve') {
+      const flowPort = pipeDirections[(pipeDirections.indexOf(tile.baseFlowPort) + tile.rotation) % 4];
+      return entryPort === pipeOpposites[flowPort] ? [flowPort] : [];
+    }
+    return ports.filter(port => port !== entryPort);
+  }
+
   function tracePipeRoute() {
     const connected = new Set();
     if (!pipeTiles[0] || !getPipePorts(pipeTiles[0]).includes('w')) return connected;
-    const queue = [0];
+    const queue = [{ index: 0, entryPort: 'w' }];
+    const visited = new Set(['0:w']);
     connected.add(0);
     while (queue.length) {
-      const currentIndex = queue.shift();
-      const row = Math.floor(currentIndex / 3);
-      const column = currentIndex % 3;
-      for (const direction of getPipePorts(pipeTiles[currentIndex])) {
+      const { index, entryPort } = queue.shift();
+      const row = Math.floor(index / 3);
+      const column = index % 3;
+      for (const direction of getPipeExits(pipeTiles[index], entryPort)) {
         const [rowOffset, columnOffset] = pipeMoves[direction];
         const nextRow = row + rowOffset;
         const nextColumn = column + columnOffset;
         if (nextRow < 0 || nextRow >= 3 || nextColumn < 0 || nextColumn >= 3) continue;
         const nextIndex = nextRow * 3 + nextColumn;
-        if (connected.has(nextIndex) || !pipeTiles[nextIndex]) continue;
-        if (!getPipePorts(pipeTiles[nextIndex]).includes(pipeOpposites[direction])) continue;
+        const nextEntry = pipeOpposites[direction];
+        const visitKey = `${nextIndex}:${nextEntry}`;
+        if (!pipeTiles[nextIndex] || visited.has(visitKey)) continue;
+        if (!getPipePorts(pipeTiles[nextIndex]).includes(nextEntry)) continue;
+        visited.add(visitKey);
         connected.add(nextIndex);
-        queue.push(nextIndex);
+        queue.push({ index: nextIndex, entryPort: nextEntry });
       }
     }
     return connected;
@@ -161,10 +202,20 @@
   }
 
   function rotatePipe(index, direction = 1) {
-    if (state !== 'puzzling' || !pipeTiles[index]) return;
+    if (state !== 'puzzling' || !pipeTiles[index] || pipeTiles[index].type === 'crossover' || pipeTurnsRemaining <= 0) return;
     const tile = pipeTiles[index];
     tile.rotation = (tile.rotation + direction + 4) % 4;
+    pipeTurnsRemaining -= 1;
     playSound('pipe-turn');
+    updatePipePuzzle();
+  }
+
+  function resetPipePuzzle() {
+    if (state !== 'puzzling') return;
+    pipeTiles.forEach(tile => {
+      if (tile) tile.rotation = tile.startRotation;
+    });
+    pipeTurnsRemaining = pipeTurnLimit;
     updatePipePuzzle();
   }
 
@@ -175,15 +226,33 @@
       if (!button || !tile) return;
       const ports = getPipePorts(tile);
       button.dataset.ports = ports.join(' ');
+      button.dataset.kind = tile.type;
+      button.dataset.rotation = String(tile.rotation);
+      const flowDirection = tile.type === 'valve'
+        ? pipeDirections[(pipeDirections.indexOf(tile.baseFlowPort) + tile.rotation) % 4]
+        : null;
+      const flowGlyphs = { n: '↑', e: '→', s: '↓', w: '←' };
+      button.querySelector('.pipe-core').setAttribute('data-flow-glyph', flowGlyphs[flowDirection] || '');
       button.classList.toggle('is-connected', connected.has(index));
-      button.setAttribute('aria-label', `${tile.label} fitting, ports ${ports.join(' and ')}. Activate to rotate.`);
+      button.disabled = pipeTurnsRemaining <= 0;
+      const role = tile.isDecoy ? 'decoy ' : '';
+      const valveFlow = flowDirection ? `, flow arrow ${flowGlyphs[flowDirection]}` : '';
+      button.setAttribute('aria-label', tile.type === 'crossover'
+        ? `${role}Crossover fitting, horizontal and vertical channels stay separate.`
+        : `${role}${tile.label} fitting, ports ${ports.join(' and ')}${valveFlow}. Activate to rotate.`);
+      button.disabled = pipeTurnsRemaining <= 0 || tile.type === 'crossover';
     });
+    pipeTurns.textContent = `TURNS ${String(pipeTurnsRemaining).padStart(2, '0')}`;
+    pipeReset.disabled = pipeTurnsRemaining === pipeTurnLimit;
+    pipePuzzle.classList.toggle('is-low-turns', pipeTurnsRemaining <= 3);
     pipeProgress.textContent = `${connected.size} / ${pipeTiles.filter(Boolean).length} CONNECTED`;
     if (hasPipeConnection(connected)) {
       pipeFeedback.textContent = 'Route complete. Starting the pumps.';
       completePipePuzzle();
     } else if (connected.size) {
       pipeFeedback.textContent = 'Good. Extend the highlighted route to the drain.';
+    } else if (pipeTurnsRemaining === 0) {
+      pipeFeedback.textContent = 'Turn budget used. Reset the route to try again.';
     } else {
       pipeFeedback.textContent = 'Connect the inlet at upper left to the outlet at lower right.';
     }
@@ -193,13 +262,31 @@
     pipeTiles = Array(9).fill(null);
     pipeButtons = Array(9).fill(null);
     const routeLayout = pipeRouteLayouts[Math.min(currentLevel - 1, pipeRouteLayouts.length - 1)];
+    const straightPathIndexes = [];
+    routeLayout.forEach((cellIndex, pathIndex) => {
+      if (pathIndex === 0 || pathIndex === routeLayout.length - 1) return;
+      const previousIndex = routeLayout[pathIndex - 1];
+      const nextIndex = routeLayout[pathIndex + 1];
+      const incoming = pipeOpposites[getPipeMovement(previousIndex, cellIndex)];
+      const outgoing = getPipeMovement(cellIndex, nextIndex);
+      if (pipeOpposites[incoming] === outgoing) straightPathIndexes.push(pathIndex);
+    });
+    const valvePathIndex = currentLevel >= 5 ? straightPathIndexes[0] : -1;
+    const crossoverPathIndex = currentLevel >= 7 ? straightPathIndexes[1] : -1;
+    let teePathIndex = currentLevel >= 3 ? Math.floor(routeLayout.length / 2) : -1;
+    if (teePathIndex === valvePathIndex || teePathIndex === crossoverPathIndex) {
+      teePathIndex = routeLayout.findIndex((_, pathIndex) => pathIndex > 0 && pathIndex < routeLayout.length - 1 && pathIndex !== valvePathIndex && pathIndex !== crossoverPathIndex);
+    }
     routeLayout.forEach((cellIndex, pathIndex) => {
       const previousIndex = pathIndex === 0 ? null : routeLayout[pathIndex - 1];
       const nextIndex = pathIndex === routeLayout.length - 1 ? null : routeLayout[pathIndex + 1];
       const incoming = previousIndex === null ? 'w' : pipeOpposites[getPipeMovement(previousIndex, cellIndex)];
       const outgoing = nextIndex === null ? 'e' : getPipeMovement(cellIndex, nextIndex);
-      const tile = createPipeTile([incoming, outgoing]);
-      tile.rotation = Math.floor(Math.random() * 4);
+      const kind = pathIndex === valvePathIndex ? 'valve'
+        : pathIndex === crossoverPathIndex ? 'crossover'
+          : pathIndex === teePathIndex ? 'tee' : 'auto';
+      const tile = createPipeTile([incoming, outgoing], kind, outgoing);
+      tile.rotation = (tile.solutionRotation + 1 + Math.floor(Math.random() * 2)) % 4;
       pipeTiles[cellIndex] = tile;
     });
     const availableCells = pipeTiles.map((tile, index) => tile ? null : index).filter(index => index !== null);
@@ -207,8 +294,13 @@
     for (let decoy = 0; decoy < decoyCount; decoy += 1) {
       const availableIndex = Math.floor(Math.random() * availableCells.length);
       const cellIndex = availableCells.splice(availableIndex, 1)[0];
-      const ports = Math.random() < 0.5 ? ['n', 's'] : ['n', 'e'];
-      const tile = createPipeTile(ports, true);
+      const decoyKind = currentLevel >= 4 && decoy % 3 === 1 ? 'tee'
+          : currentLevel >= 3 && decoy % 2 === 0 ? 'cap' : 'auto';
+      const ports = decoyKind === 'cap' ? ['n']
+        : decoyKind === 'tee' ? ['n', 'e', 'w']
+          : decoyKind === 'crossover' ? ['n', 'e', 's', 'w']
+            : Math.random() < 0.5 ? ['n', 's'] : ['n', 'e'];
+      const tile = createPipeTile(ports, decoyKind, null, true);
       tile.rotation = Math.floor(Math.random() * 4);
       pipeTiles[cellIndex] = tile;
     }
@@ -217,7 +309,21 @@
       pipeTiles[0].rotation = (pipeTiles[0].rotation + 1) % 4;
       inletAttempts += 1;
     }
+    pipeTiles.forEach(tile => {
+      if (tile) tile.startRotation = tile.rotation;
+    });
+    const movableRouteTiles = routeLayout.length - (crossoverPathIndex >= 0 ? 1 : 0);
+    pipeTurnLimit = (movableRouteTiles + decoyCount) * 2;
+    pipeTurnsRemaining = pipeTurnLimit;
     pipePuzzleLevel.textContent = formatLevel(currentLevel);
+    const challengeTypes = [];
+    if (currentLevel >= 3) challengeTypes.push('tee junctions');
+    if (currentLevel >= 5) challengeTypes.push('one-way valves');
+    if (currentLevel >= 7) challengeTypes.push('isolated crossovers');
+    if (decoyCount) challengeTypes.push(`${decoyCount} dead-end decoys`);
+    pipePuzzleCopy.textContent = challengeTypes.length
+      ? `Connect the inlet to the drain. Watch for ${challengeTypes.join(', ')}.`
+      : 'Connect the inlet to the drain. You have a limited number of fitting turns.';
     pipeGrid.replaceChildren();
     for (let index = 0; index < pipeTiles.length; index += 1) {
       const tile = pipeTiles[index];
@@ -234,7 +340,7 @@
       if (index === 0) cell.classList.add('is-source');
       if (index === 8) cell.classList.add('is-drain');
       cell.dataset.pipeIndex = String(index);
-      cell.innerHTML = '<span class="pipe-arm north"></span><span class="pipe-arm east"></span><span class="pipe-arm south"></span><span class="pipe-arm west"></span><span class="pipe-core"></span>';
+      cell.innerHTML = '<span class="pipe-arm north"></span><span class="pipe-arm east"></span><span class="pipe-arm south"></span><span class="pipe-arm west"></span><span class="pipe-core" data-flow-glyph=""></span>';
       cell.addEventListener('click', () => rotatePipe(index));
       cell.addEventListener('keydown', event => {
         if (['ArrowLeft', 'ArrowDown'].includes(event.key)) {
@@ -1015,6 +1121,7 @@
   instructionsButton.addEventListener('click', showInstructions);
   exitButton.addEventListener('click', showExitMessage);
   soundButton.addEventListener('click', toggleSound);
+  pipeReset.addEventListener('click', resetPipePuzzle);
   restartButton.addEventListener('click', restartCurrentLevel);
   pauseButton.addEventListener('click', togglePause);
   window.addEventListener('keydown', event => {
