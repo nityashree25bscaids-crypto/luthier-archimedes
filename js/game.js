@@ -48,7 +48,11 @@
   let objects = [];
   let particles = [];
   const leakPoints = [260, 485, 710];
-  const pump = { x: 840, y: 314, radius: 36, angle: 0, flow: 0, dragging: false, lastPointerAngle: 0 };
+  const pumps = [
+    { label: 'INTAKE', keys: ['q', 'e'], sound: 'pump-intake', x: leakPoints[0], y: 314, radius: 36, angle: 0, flow: 0, dragging: false, lastPointerAngle: 0 },
+    { label: 'FILTER', keys: ['r', 'f'], sound: 'pump-filter', x: leakPoints[1], y: 314, radius: 36, angle: 0, flow: 0, dragging: false, lastPointerAngle: 0 },
+    { label: 'PRESSURE', keys: ['t', 'g'], sound: 'pump-pressure', x: leakPoints[2], y: 314, radius: 36, angle: 0, flow: 0, dragging: false, lastPointerAngle: 0 }
+  ];
   const player = { x: W / 2, y: H - 74, radius: 17, speed: 390, invulnerable: 0 };
 
   bestText.textContent = formatScore(best);
@@ -124,7 +128,9 @@
     const patterns = {
       start: [[440, 0, 0.11, 'sine'], [660, 0.07, 0.14, 'sine']],
       collect: [[660, 0, 0.1, 'triangle'], [880, 0.055, 0.14, 'triangle']],
-      pump: [[180, 0, 0.08, 'sine'], [240, 0.05, 0.09, 'sine']],
+      'pump-intake': [[180, 0, 0.08, 'sine'], [240, 0.05, 0.09, 'sine']],
+      'pump-filter': [[260, 0, 0.08, 'triangle'], [330, 0.05, 0.09, 'triangle']],
+      'pump-pressure': [[360, 0, 0.08, 'sine'], [480, 0.05, 0.09, 'sine']],
       hit: [[220, 0, 0.24, 'sawtooth', 75]],
       clear: [[523, 0, 0.13, 'triangle'], [659, 0.12, 0.13, 'triangle'], [784, 0.24, 0.22, 'triangle']]
     };
@@ -251,10 +257,10 @@
 
     drawPipe([[124, 167], [124, 177], [899, 177]], 13);
     drawPipe([[180, 177], [180, 202]], 10);
-    drawPipe([[840, 177], [840, 278]], 10);
-    drawPipe([[840, 350], [840, 384], [795, 384]], 10);
     leakPoints.forEach((x, index) => {
-      drawPipe([[x, 177], [x, 216], [x + 10, 216]], 8);
+      drawPipe([[x, 177], [x, 278]], 10);
+      drawPipe([[x, 216], [x + 10, 216]], 8);
+      drawPipe([[x, 350], [x, 384], [x + 45, 384]], 10);
       ctx.save();
       ctx.fillStyle = '#b28a58';
       ctx.fillRect(x - 9, 185, 18, 5);
@@ -328,11 +334,10 @@
     ctx.font = '9px monospace';
     ctx.fillText('MAIN LINE  /  03', 179, 222);
     ctx.fillText('REPAIR BENCH', 123, 414);
-    ctx.fillText('PUMP / Q  E / DRAG', 789, 372);
     ctx.restore();
   }
 
-  function drawPump() {
+  function drawPump(pump) {
     ctx.save();
     ctx.translate(pump.x, pump.y);
     ctx.fillStyle = '#28312c';
@@ -369,18 +374,17 @@
     ctx.beginPath();
     ctx.arc(0, 0, 3, 0, Math.PI * 2);
     ctx.fill();
+    ctx.save();
+    ctx.rotate(-pump.angle);
+    ctx.fillStyle = '#d7dfca';
+    ctx.font = '7px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${pump.label} / ${pump.keys[0].toUpperCase()} ${pump.keys[1].toUpperCase()}`, 0, 51);
+    ctx.restore();
     ctx.restore();
   }
 
   function drawPipeFlow(time) {
-    if (pump.flow <= 0.01) return;
-    ctx.save();
-    ctx.strokeStyle = `rgba(106, 225, 235, ${0.86 * pump.flow})`;
-    ctx.lineWidth = 5;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.setLineDash([12, 16]);
-    ctx.lineDashOffset = -time * 0.045;
     const drawRoute = points => {
       ctx.beginPath();
       points.forEach(([x, y], index) => {
@@ -389,9 +393,19 @@
       });
       ctx.stroke();
     };
-    drawRoute([[124, 177], [840, 177], [840, 278], [840, 314], [840, 350], [840, 384], [795, 384]]);
-    for (const x of leakPoints) drawRoute([[x, 177], [x, 216], [x + 10, 216]]);
-    ctx.restore();
+    pumps.forEach((pump, index) => {
+      if (pump.flow <= 0.01) return;
+      ctx.save();
+      ctx.strokeStyle = `rgba(106, 225, 235, ${0.86 * pump.flow})`;
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.setLineDash([12, 16]);
+      ctx.lineDashOffset = -time * 0.045 - index * 7;
+      drawRoute([[124, 177], [pump.x, 177], [pump.x, 278], [pump.x, 314], [pump.x, 350], [pump.x, 384], [pump.x + 45, 384]]);
+      drawRoute([[pump.x, 177], [pump.x, 216], [pump.x + 10, 216]]);
+      ctx.restore();
+    });
   }
 
   function drawPlayer(time) {
@@ -521,7 +535,7 @@
   function render(time = 0) {
     drawBackground(time);
     drawPipeFlow(time);
-    drawPump();
+    pumps.forEach(drawPump);
     for (const item of objects) drawObject(item);
     drawParticles();
     drawPlayer(time);
@@ -537,8 +551,14 @@
   }
 
   function spawnObject() {
-    const water = Math.random() < 0.27;
-    const leakX = leakPoints[Math.floor(Math.random() * leakPoints.length)];
+    const intakePump = pumps[0];
+    const water = Math.random() < 0.27 + intakePump.flow * 0.28;
+    const activePumps = pumps.filter(pump => pump.flow > 0.25);
+    const sourcePump = water && activePumps.length
+      ? activePumps[Math.floor(Math.random() * activePumps.length)]
+      : null;
+    const leakIndex = sourcePump ? pumps.indexOf(sourcePump) : Math.floor(Math.random() * leakPoints.length);
+    const leakX = leakPoints[leakIndex];
     objects.push({
       type: water ? 'water' : 'bolt',
       x: water ? leakX + (Math.random() - 0.5) * 12 : 45 + Math.random() * (W - 90),
@@ -599,26 +619,32 @@
 
     const movingLeft = keys.has('ArrowLeft') || keys.has('a') || keys.has('A') || pointer.left;
     const movingRight = keys.has('ArrowRight') || keys.has('d') || keys.has('D') || pointer.right;
-    const pumpDirection = (keys.has('e') || keys.has('E') ? 1 : 0) - (keys.has('q') || keys.has('Q') ? 1 : 0);
-    pump.angle = (pump.angle + pumpDirection * 2.4 * delta) % (Math.PI * 2);
-    const pumpActive = pumpDirection !== 0 || pump.dragging;
-    pump.flow = Math.max(0, Math.min(1, pump.flow + (pumpActive ? 2.5 : -0.65) * delta));
+    for (const pump of pumps) {
+      const reverse = keys.has(pump.keys[0]) || keys.has(pump.keys[0].toUpperCase());
+      const forward = keys.has(pump.keys[1]) || keys.has(pump.keys[1].toUpperCase());
+      const direction = (forward ? 1 : 0) - (reverse ? 1 : 0);
+      pump.angle = (pump.angle + direction * 2.4 * delta) % (Math.PI * 2);
+      const pumpActive = direction !== 0 || pump.dragging;
+      pump.flow = Math.max(0, Math.min(1, pump.flow + (pumpActive ? 2.5 : -0.65) * delta));
+    }
     player.x += ((movingRight ? 1 : 0) - (movingLeft ? 1 : 0)) * player.speed * delta;
     player.x = Math.max(25, Math.min(W - 25, player.x));
     player.invulnerable = Math.max(0, player.invulnerable - delta);
 
     for (const item of objects) {
-      item.y += item.speed * delta;
+      const filterEffect = item.type === 'bolt' ? 1 - pumps[1].flow * 0.45 : 1;
+      item.y += item.speed * filterEffect * delta;
       item.rotation += item.spin * delta;
       const hitDistance = item.size + player.radius * 0.72;
       if (Math.hypot(item.x - player.x, item.y - player.y) < hitDistance) {
         if (item.type === 'water') {
-          score += 100;
+          const points = pumps[2].flow >= 0.6 ? 200 : 100;
+          score += points;
           scoreText.textContent = formatScore(score);
           pulseScore();
-          showScorePopup(item.x, item.y, 100);
+          showScorePopup(item.x, item.y, points);
           burst(item.x, item.y, '#78d7df', 14, 'droplet');
-          showHint('Nice catch! Keep clear of the loose bolts.', 2.5);
+          showHint(points === 200 ? 'Pressure pump doubled that catch!' : 'Nice catch! Keep clear of the loose bolts.', 2.5);
           playSound('collect');
           item.remove = true;
         } else {
@@ -664,10 +690,11 @@
     screenMode = 'playing';
     setStatus('IN FLIGHT');
     screen.classList.add('is-hidden');
+    screen.classList.remove('is-instructions');
     pauseBadge.hidden = true;
     pauseButton.disabled = false;
     pauseButton.setAttribute('aria-label', 'Pause game');
-    showHint('Turn the pump with Q/E or drag the wheel. Catch drops; dodge bolts.', 5);
+    showHint('Intake Q/E boosts drops. Filter R/F slows bolts; Pressure T/G doubles catches.', 5);
     playSound('start');
   }
 
@@ -701,6 +728,7 @@
     startButton.querySelector('span:first-child').textContent = `PLAY LEVEL ${formatLevel(currentLevel + 1)}`;
     menuOptions.hidden = true;
     instructionsPanel.hidden = true;
+    screen.classList.remove('is-instructions');
     screen.classList.remove('is-hidden');
     pauseBadge.hidden = true;
   }
@@ -723,6 +751,7 @@
     startButton.querySelector('span:first-child').textContent = 'RUN IT BACK';
     menuOptions.hidden = true;
     instructionsPanel.hidden = true;
+    screen.classList.remove('is-instructions');
     screen.classList.remove('is-hidden');
     pauseBadge.hidden = true;
   }
@@ -730,6 +759,7 @@
   function showMainMenu() {
     state = 'ready';
     screenMode = 'menu';
+    screen.classList.remove('is-instructions');
     setStatus('READY');
     screenKicker.textContent = 'WORKSHOP SESSION / 01';
     screenTitle.innerHTML = 'NIGHT<br><em>SHIFT.</em>';
@@ -742,6 +772,7 @@
 
   function showInstructions() {
     screenMode = 'instructions';
+    screen.classList.add('is-instructions');
     screenKicker.textContent = 'SHOP NOTES / BAY 03';
     screenTitle.innerHTML = 'MIND<br><em>THE PIPES.</em>';
     screenCopy.textContent = 'Keep the workbench clear and your boots dry.';
@@ -797,7 +828,8 @@
   window.addEventListener('keydown', event => {
     if (['ArrowLeft', 'ArrowRight', ' '].includes(event.key)) event.preventDefault();
     keys.add(event.key);
-    if (state === 'running' && !event.repeat && ['q', 'e'].includes(event.key.toLowerCase())) playSound('pump');
+    const controlledPump = pumps.find(pump => pump.keys.includes(event.key.toLowerCase()));
+    if (state === 'running' && !event.repeat && controlledPump) playSound(controlledPump.sound);
     if (event.key === 'Escape' || event.key.toLowerCase() === 'p') togglePause();
     if (event.key === ' ' && state !== 'running' && state !== 'paused') handlePrimaryAction();
   });
@@ -806,7 +838,7 @@
     keys.clear();
     pointer.left = false;
     pointer.right = false;
-    pump.dragging = false;
+    pumps.forEach(pump => { pump.dragging = false; });
     if (state === 'running') togglePause();
   });
 
@@ -821,25 +853,28 @@
   canvas.addEventListener('pointerdown', event => {
     if (state !== 'running') return;
     const point = getCanvasPoint(event);
-    if (Math.hypot(point.x - pump.x, point.y - pump.y) > pump.radius + 10) return;
+    const selectedPump = pumps.find(pump => Math.hypot(point.x - pump.x, point.y - pump.y) <= pump.radius + 10);
+    if (!selectedPump) return;
     event.preventDefault();
-    pump.dragging = true;
-    pump.lastPointerAngle = Math.atan2(point.y - pump.y, point.x - pump.x);
+    selectedPump.dragging = true;
+    selectedPump.lastPointerAngle = Math.atan2(point.y - selectedPump.y, point.x - selectedPump.x);
     canvas.setPointerCapture(event.pointerId);
-    playSound('pump');
+    playSound(selectedPump.sound);
   });
   canvas.addEventListener('pointermove', event => {
-    if (!pump.dragging) return;
+    const selectedPump = pumps.find(pump => pump.dragging);
+    if (!selectedPump) return;
     const point = getCanvasPoint(event);
-    const pointerAngle = Math.atan2(point.y - pump.y, point.x - pump.x);
+    const pointerAngle = Math.atan2(point.y - selectedPump.y, point.x - selectedPump.x);
     const angleDelta = Math.atan2(
-      Math.sin(pointerAngle - pump.lastPointerAngle),
-      Math.cos(pointerAngle - pump.lastPointerAngle)
+      Math.sin(pointerAngle - selectedPump.lastPointerAngle),
+      Math.cos(pointerAngle - selectedPump.lastPointerAngle)
     );
-    pump.angle += angleDelta;
-    pump.lastPointerAngle = pointerAngle;
+    selectedPump.angle += angleDelta;
+    selectedPump.flow = Math.min(1, selectedPump.flow + Math.abs(angleDelta) * 0.55);
+    selectedPump.lastPointerAngle = pointerAngle;
   });
-  const stopPumpDrag = () => { pump.dragging = false; };
+  const stopPumpDrag = () => { pumps.forEach(pump => { pump.dragging = false; }); };
   canvas.addEventListener('pointerup', stopPumpDrag);
   canvas.addEventListener('pointercancel', stopPumpDrag);
   canvas.addEventListener('lostpointercapture', stopPumpDrag);
