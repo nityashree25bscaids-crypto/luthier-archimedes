@@ -38,7 +38,7 @@
               <div><kbd>Q</kbd><kbd>E</kbd><span>TURN THE PUMP</span></div>
               <div><span class="guide-icon shard-guide" aria-hidden="true"></span><span>CATCH WATER <strong>+100</strong></span></div>
               <div><span class="guide-icon debris-guide" aria-hidden="true"></span><span>DODGE LOOSE BOLTS</span></div>
-              <small>Drag the pump wheel to turn it by hand. Touch players can steer with the buttons below the workbench.</small>
+              <small>Touch buttons steer; drag the pump wheel to turn it. Survive 60 seconds to unlock the next level. P pauses; the speaker toggles sound.</small>
             </div>
             <div class="menu-actions">
               <button class="primary-button" id="start-button" type="button"><span>START GAME</span><span aria-hidden="true">↗</span></button>
@@ -50,6 +50,7 @@
             <div class="screen-foot"><span>FIELD NOTES</span><span>01 — 03</span></div>
           </section>
           <div class="pause-badge" id="pause-badge" hidden>PAUSED</div>
+          <div class="game-hint" id="game-hint" aria-live="polite" hidden><span class="hint-tag">TIP</span><span id="hint-text"></span></div>
         </div>
 
         <div class="control-row">
@@ -62,6 +63,7 @@
             <span class="keyboard-hint"><kbd>A</kbd><kbd>D</kbd> OR <kbd>←</kbd><kbd>→</kbd></span>
             <button class="icon-button" id="pause-button" type="button" aria-label="Pause game" title="Pause game" disabled>Ⅱ</button>
             <button class="icon-button" id="restart-button" type="button" aria-label="Restart game" title="Restart game">↻</button>
+            <button class="icon-button" id="sound-button" type="button" aria-label="Mute sounds" title="Mute sounds">♫</button>
           </div>
         </div>
       </div>

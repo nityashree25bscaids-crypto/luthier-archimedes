@@ -18,11 +18,15 @@
   const exitButton = document.querySelector('#exit-button');
   const pauseButton = document.querySelector('#pause-button');
   const restartButton = document.querySelector('#restart-button');
+  const soundButton = document.querySelector('#sound-button');
   const pauseBadge = document.querySelector('#pause-badge');
+  const gameHint = document.querySelector('#game-hint');
+  const hintText = document.querySelector('#hint-text');
   const W = canvas.width;
   const H = canvas.height;
   const storageKey = 'night-shift-best';
   const unlockedLevelKey = 'night-shift-unlocked-level';
+  const soundMutedKey = 'night-shift-sound-muted';
   const levelDuration = 60;
   const savedUnlockedLevel = Number(localStorage.getItem(unlockedLevelKey));
   const keys = new Set();
@@ -35,6 +39,9 @@
   let elapsed = 0;
   let currentLevel = highestUnlockedLevel;
   let levelRemaining = levelDuration;
+  let soundEnabled = localStorage.getItem(soundMutedKey) !== 'true';
+  let audioContext = null;
+  let hintRemaining = 0;
   let displayedSecond = -1;
   let spawnClock = 0;
   let lastTime = 0;
@@ -46,6 +53,7 @@
 
   bestText.textContent = formatScore(best);
   updateLevelHud();
+  updateSoundButton();
 
   function formatScore(value) {
     return String(Math.floor(value)).padStart(4, '0');
@@ -70,6 +78,83 @@
 
   function setStatus(value) {
     statusText.textContent = value;
+  }
+
+  function updateSoundButton() {
+    soundButton.textContent = soundEnabled ? '♫' : '×';
+    soundButton.setAttribute('aria-label', soundEnabled ? 'Mute sounds' : 'Enable sounds');
+    soundButton.title = soundEnabled ? 'Mute sounds' : 'Enable sounds';
+    soundButton.classList.toggle('is-muted', !soundEnabled);
+  }
+
+  function getAudioContext() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!soundEnabled || !AudioContextClass) return null;
+    try {
+      if (!audioContext) audioContext = new AudioContextClass();
+      if (audioContext.state === 'suspended' && typeof audioContext.resume === 'function') {
+        const resumeResult = audioContext.resume();
+        if (resumeResult && typeof resumeResult.catch === 'function') resumeResult.catch(() => {});
+      }
+      return audioContext;
+    } catch {
+      return null;
+    }
+  }
+
+  function playTone(context, frequency, delay, duration, waveform, endFrequency = frequency) {
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const startTime = context.currentTime + delay;
+    oscillator.type = waveform;
+    oscillator.frequency.setValueAtTime(frequency, startTime);
+    oscillator.frequency.exponentialRampToValueAtTime(endFrequency, startTime + duration);
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.04, startTime + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(startTime);
+    oscillator.stop(startTime + duration + 0.015);
+  }
+
+  function playSound(effect) {
+    const context = getAudioContext();
+    if (!context) return;
+    const patterns = {
+      start: [[440, 0, 0.11, 'sine'], [660, 0.07, 0.14, 'sine']],
+      collect: [[660, 0, 0.1, 'triangle'], [880, 0.055, 0.14, 'triangle']],
+      pump: [[180, 0, 0.08, 'sine'], [240, 0.05, 0.09, 'sine']],
+      hit: [[220, 0, 0.24, 'sawtooth', 75]],
+      clear: [[523, 0, 0.13, 'triangle'], [659, 0.12, 0.13, 'triangle'], [784, 0.24, 0.22, 'triangle']]
+    };
+    for (const [frequency, delay, duration, waveform, endFrequency] of patterns[effect] || []) {
+      playTone(context, frequency, delay, duration, waveform, endFrequency);
+    }
+  }
+
+  function toggleSound() {
+    soundEnabled = !soundEnabled;
+    localStorage.setItem(soundMutedKey, String(!soundEnabled));
+    updateSoundButton();
+    if (soundEnabled) playSound('start');
+  }
+
+  function showHint(message, duration = 4.5) {
+    hintText.textContent = message;
+    hintRemaining = duration;
+    gameHint.hidden = false;
+  }
+
+  function hideHint() {
+    hintRemaining = 0;
+    gameHint.hidden = true;
+  }
+
+  function pulseScore() {
+    scoreText.classList.remove('score-pop');
+    void scoreText.offsetWidth;
+    scoreText.classList.add('score-pop');
   }
 
   function drawPipe(points, width = 14) {
@@ -400,17 +485,34 @@
 
   function drawParticles() {
     for (const particle of particles) {
+      ctx.save();
       ctx.globalAlpha = Math.max(0, particle.life / particle.maxLife);
       ctx.fillStyle = particle.color;
-      ctx.fillRect(particle.x, particle.y, 3, 3);
+      if (particle.shape === 'score') {
+        ctx.font = '600 12px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(particle.text, particle.x, particle.y);
+      } else if (particle.shape === 'droplet') {
+        ctx.beginPath();
+        ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(242, 255, 248, .8)';
+        ctx.fillRect(particle.x - 1, particle.y - particle.size * 0.45, 2, 3);
+      } else {
+        ctx.translate(particle.x, particle.y);
+        ctx.rotate(particle.rotation);
+        ctx.fillRect(-particle.size, -1, particle.size * 2, 2);
+      }
+      ctx.restore();
     }
-    ctx.globalAlpha = 1;
   }
 
   function updateParticles(delta) {
     for (const particle of particles) {
       particle.x += particle.vx * delta;
       particle.y += particle.vy * delta;
+      particle.vy += particle.gravity * delta;
+      particle.rotation += particle.spin * delta;
       particle.life -= delta;
     }
     particles = particles.filter(particle => particle.life > 0);
@@ -448,18 +550,31 @@
     });
   }
 
-  function burst(x, y, color, count = 10) {
+  function burst(x, y, color, count = 10, shape = 'spark') {
     for (let index = 0; index < count; index += 1) {
       const angle = Math.random() * Math.PI * 2;
       const speed = 45 + Math.random() * 150;
+      const life = 0.45 + Math.random() * 0.5;
       particles.push({
-        x, y, color,
+        x, y, color, shape,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        life: 0.45 + Math.random() * 0.5,
-        maxLife: 0.95
+        vy: Math.sin(angle) * speed - (shape === 'droplet' ? 28 : 0),
+        gravity: shape === 'droplet' ? 75 : 125,
+        rotation: angle,
+        spin: (Math.random() - 0.5) * 9,
+        size: 2 + Math.random() * 2.5,
+        life,
+        maxLife: life
       });
     }
+  }
+
+  function showScorePopup(x, y, points) {
+    particles.push({
+      x, y: y - 16, color: '#e5ffff', shape: 'score', text: `+${points}`,
+      vx: 0, vy: -32, gravity: 0, rotation: 0, spin: 0,
+      size: 12, life: 0.8, maxLife: 0.8
+    });
   }
 
   function update(delta) {
@@ -471,6 +586,10 @@
       return;
     }
     updateLevelHud();
+    if (hintRemaining > 0) {
+      hintRemaining = Math.max(0, hintRemaining - delta);
+      if (hintRemaining === 0) gameHint.hidden = true;
+    }
     spawnClock += delta;
     const spawnEvery = Math.max(0.34, 0.82 - elapsed * 0.006);
     if (spawnClock >= spawnEvery) {
@@ -496,9 +615,15 @@
         if (item.type === 'water') {
           score += 100;
           scoreText.textContent = formatScore(score);
-          burst(item.x, item.y, '#78d7df', 12);
+          pulseScore();
+          showScorePopup(item.x, item.y, 100);
+          burst(item.x, item.y, '#78d7df', 14, 'droplet');
+          showHint('Nice catch! Keep clear of the loose bolts.', 2.5);
+          playSound('collect');
           item.remove = true;
         } else {
+          playSound('hit');
+          hideHint();
           endRun();
           burst(player.x, player.y, '#e08b51', 24);
           return;
@@ -542,6 +667,8 @@
     pauseBadge.hidden = true;
     pauseButton.disabled = false;
     pauseButton.setAttribute('aria-label', 'Pause game');
+    showHint('Turn the pump with Q/E or drag the wheel. Catch drops; dodge bolts.', 5);
+    playSound('start');
   }
 
   function beginRun() {
@@ -557,6 +684,8 @@
     state = 'levelComplete';
     screenMode = 'levelComplete';
     updateLevelHud();
+    hideHint();
+    playSound('clear');
     highestUnlockedLevel = Math.max(highestUnlockedLevel, currentLevel + 1);
     localStorage.setItem(unlockedLevelKey, String(highestUnlockedLevel));
     if (score > best) {
@@ -581,6 +710,7 @@
     state = 'over';
     screenMode = 'gameover';
     setStatus('SHIFT ENDED');
+    hideHint();
     pauseButton.disabled = true;
     if (score > best) {
       best = score;
@@ -646,11 +776,13 @@
     if (state === 'running') {
       state = 'paused';
       setStatus('ON HOLD');
+      hideHint();
       pauseBadge.hidden = false;
       pauseButton.setAttribute('aria-label', 'Resume game');
     } else if (state === 'paused') {
       state = 'running';
       setStatus('IN FLIGHT');
+      showHint('Back to it: collect water and watch for loose bolts.', 2.5);
       pauseBadge.hidden = true;
       pauseButton.setAttribute('aria-label', 'Pause game');
     }
@@ -659,11 +791,13 @@
   startButton.addEventListener('click', handlePrimaryAction);
   instructionsButton.addEventListener('click', showInstructions);
   exitButton.addEventListener('click', showExitMessage);
+  soundButton.addEventListener('click', toggleSound);
   restartButton.addEventListener('click', restartCurrentLevel);
   pauseButton.addEventListener('click', togglePause);
   window.addEventListener('keydown', event => {
     if (['ArrowLeft', 'ArrowRight', ' '].includes(event.key)) event.preventDefault();
     keys.add(event.key);
+    if (state === 'running' && !event.repeat && ['q', 'e'].includes(event.key.toLowerCase())) playSound('pump');
     if (event.key === 'Escape' || event.key.toLowerCase() === 'p') togglePause();
     if (event.key === ' ' && state !== 'running' && state !== 'paused') handlePrimaryAction();
   });
@@ -692,6 +826,7 @@
     pump.dragging = true;
     pump.lastPointerAngle = Math.atan2(point.y - pump.y, point.x - pump.x);
     canvas.setPointerCapture(event.pointerId);
+    playSound('pump');
   });
   canvas.addEventListener('pointermove', event => {
     if (!pump.dragging) return;
