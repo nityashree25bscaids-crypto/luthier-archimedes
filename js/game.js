@@ -2,6 +2,7 @@
   const canvas = document.querySelector('#game');
   const ctx = canvas.getContext('2d');
   const scoreText = document.querySelector('#score');
+  const comboDisplay = document.querySelector('#combo-display');
   const levelText = document.querySelector('#level');
   const timerText = document.querySelector('#timer');
   const timerStat = document.querySelector('#timer-stat');
@@ -42,6 +43,9 @@
   let state = 'ready';
   let screenMode = 'menu';
   let score = 0;
+  let comboCount = 0;
+  let comboMultiplier = 1;
+  let comboRemaining = 0;
   let best = Number(localStorage.getItem(storageKey)) || 0;
   let highestUnlockedLevel = Number.isInteger(savedUnlockedLevel) ? Math.max(1, savedUnlockedLevel) : 1;
   let elapsed = 0;
@@ -88,6 +92,7 @@
   const player = { x: W / 2, y: H - 74, radius: 17, speed: 390, invulnerable: 0 };
 
   bestText.textContent = formatScore(best);
+  updateComboHud();
   updateLevelHud();
   updateSoundButton();
 
@@ -97,6 +102,28 @@
 
   function formatLevel(value) {
     return String(value).padStart(2, '0');
+  }
+
+  function updateComboHud() {
+    comboDisplay.hidden = comboCount === 0;
+    comboDisplay.textContent = `CHAIN ${String(comboCount).padStart(2, '0')} / x${comboMultiplier}`;
+    comboDisplay.classList.toggle('is-hot', comboMultiplier > 1);
+  }
+
+  function resetCombo() {
+    comboCount = 0;
+    comboMultiplier = 1;
+    comboRemaining = 0;
+    updateComboHud();
+  }
+
+  function registerComboAction() {
+    const previousMultiplier = comboMultiplier;
+    comboCount = comboRemaining > 0 ? comboCount + 1 : 1;
+    comboRemaining = 5.5;
+    comboMultiplier = Math.min(5, 1 + Math.floor((comboCount - 1) / 3));
+    updateComboHud();
+    return { multiplier: comboMultiplier, tierUp: comboMultiplier > previousMultiplier };
   }
 
   function updateLevelHud() {
@@ -405,6 +432,7 @@
     const patterns = {
       start: [[440, 0, 0.11, 'sine'], [660, 0.07, 0.14, 'sine']],
       collect: [[660, 0, 0.1, 'triangle'], [880, 0.055, 0.14, 'triangle']],
+      combo: [[740, 0, 0.1, 'sine'], [990, 0.06, 0.17, 'triangle']],
       'pump-intake': [[180, 0, 0.08, 'sine'], [240, 0.05, 0.09, 'sine']],
       'pump-filter': [[260, 0, 0.08, 'triangle'], [330, 0.05, 0.09, 'triangle']],
       'pump-pressure': [[360, 0, 0.08, 'sine'], [480, 0.05, 0.09, 'sine']],
@@ -888,6 +916,10 @@
       hintRemaining = Math.max(0, hintRemaining - delta);
       if (hintRemaining === 0) gameHint.hidden = true;
     }
+    if (comboRemaining > 0) {
+      comboRemaining = Math.max(0, comboRemaining - delta);
+      if (comboRemaining === 0) resetCombo();
+    }
     spawnClock += delta;
     const spawnEvery = Math.max(0.34, 0.82 - elapsed * 0.006);
     if (spawnClock >= spawnEvery) {
@@ -916,13 +948,17 @@
       const hitDistance = item.size + player.radius * 0.72;
       if (Math.hypot(item.x - player.x, item.y - player.y) < hitDistance) {
         if (item.type === 'water') {
-          const points = pumps[2].flow >= 0.6 ? 200 : 100;
+          const combo = registerComboAction();
+          const pumpMultiplier = pumps[2].flow >= 0.6 ? 2 : 1;
+          const points = 100 * pumpMultiplier * combo.multiplier;
           score += points;
           scoreText.textContent = formatScore(score);
           pulseScore();
           showScorePopup(item.x, item.y, points);
           burst(item.x, item.y, '#78d7df', 14, 'droplet');
-          showHint(points === 200 ? 'Pressure pump doubled that catch!' : 'Nice catch! Keep clear of the loose bolts.', 2.5);
+          if (combo.tierUp) playSound('combo');
+          const comboHint = combo.multiplier > 1 ? `Combo x${combo.multiplier}! Keep the chain going.` : 'Nice catch! Keep clear of the loose bolts.';
+          showHint(pumpMultiplier > 1 ? `Pressure bonus! ${comboHint}` : comboHint, 2.5);
           playSound('collect');
           item.remove = true;
         } else {
@@ -950,6 +986,7 @@
   }
 
   function beginLevel(level, resetScore = false) {
+    resetCombo();
     if (resetScore) {
       score = 0;
       scoreText.textContent = formatScore(score);
@@ -988,6 +1025,7 @@
     setStatus('IN FLIGHT');
     pauseButton.disabled = false;
     pauseButton.setAttribute('aria-label', 'Pause game');
+    registerComboAction();
     showHint('Intake Q/E boosts drops. Filter R/F slows bolts; Pressure T/G doubles catches.', 5);
     playSound('clear');
   }
@@ -1034,6 +1072,7 @@
     screenMode = 'gameover';
     setStatus('SHIFT ENDED');
     hideHint();
+    resetCombo();
     pipePuzzle.hidden = true;
     pauseButton.disabled = true;
     if (score > best) {
