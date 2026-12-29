@@ -22,6 +22,11 @@
   const pauseBadge = document.querySelector('#pause-badge');
   const gameHint = document.querySelector('#game-hint');
   const hintText = document.querySelector('#hint-text');
+  const pipePuzzle = document.querySelector('#pipe-puzzle');
+  const pipePuzzleLevel = document.querySelector('#pipe-level');
+  const pipeGrid = document.querySelector('#pipe-grid');
+  const pipeProgress = document.querySelector('#pipe-progress');
+  const pipeFeedback = document.querySelector('#pipe-feedback');
   const W = canvas.width;
   const H = canvas.height;
   const storageKey = 'night-shift-best';
@@ -53,6 +58,18 @@
     { label: 'FILTER', keys: ['r', 'f'], sound: 'pump-filter', x: leakPoints[1], y: 314, radius: 36, angle: 0, flow: 0, dragging: false, lastPointerAngle: 0 },
     { label: 'PRESSURE', keys: ['t', 'g'], sound: 'pump-pressure', x: leakPoints[2], y: 314, radius: 36, angle: 0, flow: 0, dragging: false, lastPointerAngle: 0 }
   ];
+  const pipeDirections = ['n', 'e', 's', 'w'];
+  const pipeMoves = { n: [-1, 0], e: [0, 1], s: [1, 0], w: [0, -1] };
+  const pipeOpposites = { n: 's', e: 'w', s: 'n', w: 'e' };
+  const pipeTemplates = [
+    { index: 0, label: 'Straight', basePorts: ['n', 's'], solutionRotation: 1 },
+    { index: 1, label: 'Elbow', basePorts: ['n', 'e'], solutionRotation: 2 },
+    { index: 4, label: 'Straight', basePorts: ['n', 's'], solutionRotation: 0 },
+    { index: 7, label: 'Elbow', basePorts: ['n', 'e'], solutionRotation: 0 },
+    { index: 8, label: 'Straight', basePorts: ['n', 's'], solutionRotation: 1 }
+  ];
+  let pipeTiles = Array(9).fill(null);
+  let pipeButtons = Array(9).fill(null);
   const player = { x: W / 2, y: H - 74, radius: 17, speed: 390, invulnerable: 0 };
 
   bestText.textContent = formatScore(best);
@@ -78,6 +95,112 @@
       displayedSecond = totalSeconds;
     }
     timerStat.classList.toggle('is-critical', totalSeconds <= 10);
+  }
+
+  function getPipePorts(tile) {
+    return tile.basePorts.map(port => pipeDirections[(pipeDirections.indexOf(port) + tile.rotation) % pipeDirections.length]);
+  }
+
+  function tracePipeRoute() {
+    const connected = new Set();
+    if (!pipeTiles[0] || !getPipePorts(pipeTiles[0]).includes('w')) return connected;
+    const queue = [0];
+    connected.add(0);
+    while (queue.length) {
+      const currentIndex = queue.shift();
+      const row = Math.floor(currentIndex / 3);
+      const column = currentIndex % 3;
+      for (const direction of getPipePorts(pipeTiles[currentIndex])) {
+        const [rowOffset, columnOffset] = pipeMoves[direction];
+        const nextRow = row + rowOffset;
+        const nextColumn = column + columnOffset;
+        if (nextRow < 0 || nextRow >= 3 || nextColumn < 0 || nextColumn >= 3) continue;
+        const nextIndex = nextRow * 3 + nextColumn;
+        if (connected.has(nextIndex) || !pipeTiles[nextIndex]) continue;
+        if (!getPipePorts(pipeTiles[nextIndex]).includes(pipeOpposites[direction])) continue;
+        connected.add(nextIndex);
+        queue.push(nextIndex);
+      }
+    }
+    return connected;
+  }
+
+  function hasPipeConnection(connected = tracePipeRoute()) {
+    return connected.has(8) && getPipePorts(pipeTiles[8]).includes('e');
+  }
+
+  function rotatePipe(index, direction = 1) {
+    if (state !== 'puzzling' || !pipeTiles[index]) return;
+    const tile = pipeTiles[index];
+    tile.rotation = (tile.rotation + direction + 4) % 4;
+    playSound('pipe-turn');
+    updatePipePuzzle();
+  }
+
+  function updatePipePuzzle() {
+    const connected = tracePipeRoute();
+    pipeButtons.forEach((button, index) => {
+      const tile = pipeTiles[index];
+      if (!button || !tile) return;
+      const ports = getPipePorts(tile);
+      button.dataset.ports = ports.join(' ');
+      button.classList.toggle('is-connected', connected.has(index));
+      button.setAttribute('aria-label', `${tile.label} fitting, ports ${ports.join(' and ')}. Activate to rotate.`);
+    });
+    pipeProgress.textContent = `${connected.size} / ${pipeTemplates.length} CONNECTED`;
+    if (hasPipeConnection(connected)) {
+      pipeFeedback.textContent = 'Route complete. Starting the pumps.';
+      completePipePuzzle();
+    } else if (connected.size) {
+      pipeFeedback.textContent = 'Good. Extend the highlighted route to the drain.';
+    } else {
+      pipeFeedback.textContent = 'Connect the inlet at upper left to the outlet at lower right.';
+    }
+  }
+
+  function buildPipePuzzle() {
+    pipeTiles = Array(9).fill(null);
+    pipeButtons = Array(9).fill(null);
+    for (const template of pipeTemplates) {
+      pipeTiles[template.index] = {
+        label: template.label,
+        basePorts: template.basePorts,
+        rotation: Math.floor(Math.random() * 4)
+      };
+    }
+    if (hasPipeConnection()) pipeTiles[0].rotation = (pipeTiles[0].rotation + 1) % 4;
+    pipePuzzleLevel.textContent = formatLevel(currentLevel);
+    pipeGrid.replaceChildren();
+    for (let index = 0; index < pipeTiles.length; index += 1) {
+      const tile = pipeTiles[index];
+      if (!tile) {
+        const emptyCell = document.createElement('div');
+        emptyCell.className = 'pipe-empty';
+        emptyCell.setAttribute('aria-hidden', 'true');
+        pipeGrid.appendChild(emptyCell);
+        continue;
+      }
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'pipe-cell';
+      if (index === 0) cell.classList.add('is-source');
+      if (index === 8) cell.classList.add('is-drain');
+      cell.dataset.pipeIndex = String(index);
+      cell.innerHTML = '<span class="pipe-arm north"></span><span class="pipe-arm east"></span><span class="pipe-arm south"></span><span class="pipe-arm west"></span><span class="pipe-core"></span>';
+      cell.addEventListener('click', () => rotatePipe(index));
+      cell.addEventListener('keydown', event => {
+        if (['ArrowLeft', 'ArrowDown'].includes(event.key)) {
+          event.preventDefault();
+          rotatePipe(index, -1);
+        } else if (['ArrowRight', 'ArrowUp', ' '].includes(event.key)) {
+          event.preventDefault();
+          rotatePipe(index);
+        }
+      });
+      pipeButtons[index] = cell;
+      pipeGrid.appendChild(cell);
+    }
+    updatePipePuzzle();
   }
 
   function setStatus(value) {
@@ -131,6 +254,7 @@
       'pump-intake': [[180, 0, 0.08, 'sine'], [240, 0.05, 0.09, 'sine']],
       'pump-filter': [[260, 0, 0.08, 'triangle'], [330, 0.05, 0.09, 'triangle']],
       'pump-pressure': [[360, 0, 0.08, 'sine'], [480, 0.05, 0.09, 'sine']],
+      'pipe-turn': [[390, 0, 0.045, 'square', 270]],
       hit: [[220, 0, 0.24, 'sawtooth', 75]],
       clear: [[523, 0, 0.13, 'triangle'], [659, 0.12, 0.13, 'triangle'], [784, 0.24, 0.22, 'triangle']]
     };
@@ -686,16 +810,32 @@
     particles = [];
     player.x = W / 2;
     player.invulnerable = 0;
-    state = 'running';
-    screenMode = 'playing';
-    setStatus('IN FLIGHT');
+    pumps.forEach(pump => {
+      pump.flow = 0;
+      pump.dragging = false;
+    });
+    state = 'puzzling';
+    screenMode = 'pipePuzzle';
+    setStatus('ROUTING');
+    hideHint();
     screen.classList.add('is-hidden');
     screen.classList.remove('is-instructions');
     pauseBadge.hidden = true;
+    pauseButton.disabled = true;
+    pipePuzzle.hidden = false;
+    buildPipePuzzle();
+  }
+
+  function completePipePuzzle() {
+    if (state !== 'puzzling') return;
+    state = 'running';
+    screenMode = 'playing';
+    pipePuzzle.hidden = true;
+    setStatus('IN FLIGHT');
     pauseButton.disabled = false;
     pauseButton.setAttribute('aria-label', 'Pause game');
     showHint('Intake Q/E boosts drops. Filter R/F slows bolts; Pressure T/G doubles catches.', 5);
-    playSound('start');
+    playSound('clear');
   }
 
   function beginRun() {
@@ -722,6 +862,7 @@
     }
     setStatus('LEVEL CLEAR');
     pauseButton.disabled = true;
+    pipePuzzle.hidden = true;
     screenKicker.textContent = `LEVEL ${formatLevel(currentLevel)} COMPLETE`;
     screenTitle.innerHTML = 'LEVEL<br><em>CLEAR.</em>';
     screenCopy.innerHTML = `You saved ${formatScore(score)} points.<br>Level ${formatLevel(currentLevel + 1)} is now unlocked.`;
@@ -739,6 +880,7 @@
     screenMode = 'gameover';
     setStatus('SHIFT ENDED');
     hideHint();
+    pipePuzzle.hidden = true;
     pauseButton.disabled = true;
     if (score > best) {
       best = score;
@@ -759,6 +901,7 @@
   function showMainMenu() {
     state = 'ready';
     screenMode = 'menu';
+    pipePuzzle.hidden = true;
     screen.classList.remove('is-instructions');
     setStatus('READY');
     screenKicker.textContent = 'WORKSHOP SESSION / 01';
@@ -792,6 +935,7 @@
   }
 
   function handlePrimaryAction() {
+    if (screenMode === 'pipePuzzle') return;
     if (screenMode === 'levelComplete') {
       beginLevel(currentLevel + 1);
       return;
