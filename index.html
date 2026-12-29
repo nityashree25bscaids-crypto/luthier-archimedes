@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101619">
+  <title>Night Shift — A Signal Run Game</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/game.js" defer></script>
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topbar">
+      <a class="wordmark" href="#" aria-label="Night Shift home"><span class="brand-mark" aria-hidden="true"></span> NIGHT SHIFT</a>
+      <div class="topbar-note"><span class="live-dot" aria-hidden="true"></span> SIGNAL RUN <span class="edition">/ 01</span></div>
+      <div class="topbar-right">ARCADE <span>·</span> 2026</div>
+    </header>
+
+    <section class="game-layout" aria-label="Signal Run game">
+      <div class="game-column">
+        <div class="scorebar" aria-label="Game statistics">
+          <div class="stat"><span class="stat-label">SCORE</span><strong id="score">0000</strong></div>
+          <div class="stat stat-center"><span class="stat-label">RUN STATUS</span><strong id="status">READY</strong></div>
+          <div class="stat stat-right"><span class="stat-label">PERSONAL BEST</span><strong id="best">0000</strong></div>
+        </div>
+
+        <div class="stage-wrap">
+          <canvas id="game" width="960" height="540" aria-label="Game field: steer your courier, collect signal shards, and avoid the falling debris."></canvas>
+          <div class="stage-vignette" aria-hidden="true"></div>
+          <section class="screen" id="screen" aria-live="polite">
+            <div class="screen-kicker"><span class="screen-line"></span><span id="screen-kicker">INCOMING TRANSMISSION</span></div>
+            <h1 id="screen-title">KEEP THE<br><em>SIGNAL ALIVE.</em></h1>
+            <p id="screen-copy">A quiet route through a very loud sky.<br>Collect shards. Don't get clipped.</p>
+            <button class="primary-button" id="start-button" type="button"><span>START RUN</span><span aria-hidden="true">↗</span></button>
+            <div class="screen-foot"><span>FIELD NOTES</span><span>01 — 03</span></div>
+          </section>
+          <div class="pause-badge" id="pause-badge" hidden>PAUSED</div>
+        </div>
+
+        <div class="control-row">
+          <div class="movement-controls" aria-label="Movement controls">
+            <button class="direction-button" type="button" data-direction="left" aria-label="Move left">←</button>
+            <button class="direction-button" type="button" data-direction="right" aria-label="Move right">→</button>
+          </div>
+          <span class="touch-hint">TOUCH TO STEER</span>
+          <div class="game-actions">
+            <span class="keyboard-hint"><kbd>A</kbd><kbd>D</kbd> OR <kbd>←</kbd><kbd>→</kbd></span>
+            <button class="icon-button" id="pause-button" type="button" aria-label="Pause game" title="Pause game" disabled>Ⅱ</button>
+            <button class="icon-button" id="restart-button" type="button" aria-label="Restart game" title="Restart game">↻</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="side-panel">
+        <div class="panel-index">FIELD GUIDE <span>01</span></div>
+        <h2>Read the<br>weather.</h2>
+        <p class="panel-intro">The old relay is still out there. Keep it lit for as long as you can.</p>
+        <div class="legend">
+          <div class="legend-item"><span class="legend-icon shard-icon" aria-hidden="true"><i></i></span><div><strong>Signal shard</strong><small>+100 points</small></div></div>
+          <div class="legend-item"><span class="legend-icon debris-icon" aria-hidden="true"></span><div><strong>Sky debris</strong><small>One hit ends the run</small></div></div>
+        </div>
+        <div class="route-card">
+          <div class="route-top"><span>ROUTE 07</span><span>ACTIVE</span></div>
+          <div class="route-track"><span></span><i></i><b></b><em></em></div>
+          <div class="route-bottom"><span>LOW ORBIT</span><span>UNKNOWN</span></div>
+        </div>
+        <div class="panel-footer"><span>STAY IN THE LIGHT</span><span>✳</span></div>
+      </aside>
+    </section>
+
+    <footer class="page-footer"><span>AN ARCADE STUDY IN KEEPING ON</span><span>MOVE LIGHTLY. LOOK UP.</span></footer>
+  </main>
+</body>
+</html>
