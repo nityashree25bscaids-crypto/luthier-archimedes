@@ -78,6 +78,34 @@ button { font: inherit; }
 .screen.is-records { justify-content: flex-start; padding-top: 4%; }
 .screen.is-records h1 { margin: 8px 0; font-size: 28px; }
 .screen.is-records p, .screen.is-records .screen-foot { display: none; }
+.screen.is-settings { justify-content: flex-start; padding-top: 5%; }
+.screen.is-settings h1 { margin: 8px 0; font-size: 28px; }
+.screen.is-settings p, .screen.is-settings .screen-foot { display: none; }
+.settings-panel { display: grid; gap: 7px; width: min(100%, 440px); margin: 4px 0 14px; }
+.settings-panel[hidden] { display: none; }
+.setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid rgba(215, 227, 216, .14); background: rgba(14, 21, 21, .72); }
+.setting-row strong, .setting-row small { display: block; }
+.setting-row strong { font-size: 10px; font-weight: 500; }
+.setting-row small { margin-top: 2px; color: var(--muted); font: 8px var(--mono); }
+.setting-toggle { min-width: 82px; padding: 6px 10px; border: 1px solid var(--lime); color: var(--lime); background: transparent; font: 8px var(--mono); letter-spacing: .6px; cursor: pointer; }
+.setting-toggle:hover { background: rgba(215, 244, 124, .12); }
+.setting-toggle.is-off { border-color: rgba(215, 227, 216, .28); color: var(--muted); }
+.setting-toggle.setting-danger { border-color: var(--orange); color: var(--orange); }
+.setting-toggle.setting-danger:hover { background: rgba(240, 138, 93, .14); }
+.victory-stats { display: flex; align-items: center; gap: 14px; width: min(100%, 430px); margin: -6px 0 14px; padding: 9px 12px; border: 1px solid rgba(215, 244, 124, .32); background: rgba(13, 21, 21, .78); }
+.victory-stats[hidden] { display: none; }
+.victory-grade { display: grid; place-items: center; flex: 0 0 46px; height: 46px; border: 2px solid var(--lime); color: var(--lime); font: 700 22px var(--display); box-shadow: 0 0 14px rgba(215, 244, 124, .22); }
+.victory-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; flex: 1; }
+.victory-grid span { display: block; color: var(--muted); font: 7px var(--mono); letter-spacing: .5px; }
+.victory-grid strong { display: block; margin-top: 3px; color: var(--ink); font: 500 12px var(--mono); }
+.achievement-toast { position: absolute; z-index: 6; top: 14px; right: 14px; display: flex; align-items: center; gap: 10px; max-width: min(280px, calc(100% - 28px)); padding: 8px 11px; border: 1px solid var(--lime); background: rgba(13, 21, 21, .94); box-shadow: 0 6px 20px rgba(0, 0, 0, .45); animation: toast-in .24s ease-out; }
+.achievement-toast[hidden] { display: none; }
+.toast-icon { display: grid; place-items: center; flex: 0 0 24px; height: 24px; border: 1px solid var(--lime); color: var(--lime); font: 600 11px var(--mono); }
+.achievement-toast strong, .achievement-toast small { display: block; }
+.achievement-toast strong { color: var(--lime); font-size: 9px; font-weight: 500; }
+.achievement-toast small { margin-top: 2px; color: #c1ccc4; font: 8px var(--mono); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+body.reduced-motion *, body.reduced-motion *::before, body.reduced-motion *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 .records-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; width: min(100%, 560px); max-height: 235px; overflow: auto; }
 .records-panel[hidden] { display: none; }
 .record-column { min-width: 0; }
@@ -317,6 +345,17 @@ kbd { display: inline-grid; place-items: center; min-width: 17px; height: 18px; 
   .pipe-grid.is-final .pipe-arm.east, .pipe-grid.is-final .pipe-arm.west { height: 7px; }
   .pipe-grid.is-final .pipe-core { width: 9px; height: 9px; }
   .pipe-grid.is-final .pipe-cell[data-kind="impeller"] .pipe-impeller { width: 19px; height: 19px; }
+  .settings-panel { gap: 4px; margin: 2px 0 8px; }
+  .setting-row { padding: 5px 7px; }
+  .setting-row strong { font-size: 8px; }
+  .setting-row small { font-size: 6px; }
+  .setting-toggle { min-width: 64px; padding: 4px 6px; font-size: 7px; }
+  .victory-stats { gap: 8px; padding: 6px 8px; margin: -2px 0 8px; }
+  .victory-grade { flex-basis: 34px; height: 34px; font-size: 16px; }
+  .victory-grid { gap: 4px; }
+  .victory-grid span { font-size: 6px; }
+  .victory-grid strong { font-size: 9px; }
+  .achievement-toast { top: 8px; right: 8px; padding: 6px 8px; }
   .side-panel { column-gap: 12px; }
   .panel-intro { font-size: 11px; }
   .legend-item strong { font-size: 10px; }

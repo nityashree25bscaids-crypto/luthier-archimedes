@@ -19,6 +19,23 @@
   const instructionsButton = document.querySelector('#instructions-button');
   const recordsButton = document.querySelector('#records-button');
   const finalButton = document.querySelector('#final-button');
+  const settingsButton = document.querySelector('#settings-button');
+  const settingsPanel = document.querySelector('#settings-panel');
+  const settingSound = document.querySelector('#setting-sound');
+  const settingMotion = document.querySelector('#setting-motion');
+  const settingDifficulty = document.querySelector('#setting-difficulty');
+  const settingReset = document.querySelector('#setting-reset');
+  const progressSummary = document.querySelector('#progress-summary');
+  const victoryStats = document.querySelector('#victory-stats');
+  const victoryGrade = document.querySelector('#victory-grade');
+  const victoryScore = document.querySelector('#victory-score');
+  const victoryCombo = document.querySelector('#victory-combo');
+  const victoryDrops = document.querySelector('#victory-drops');
+  const victoryBreach = document.querySelector('#victory-breach');
+  const achievementToast = document.querySelector('#achievement-toast');
+  const toastIcon = document.querySelector('#toast-icon');
+  const toastTitle = document.querySelector('#toast-title');
+  const toastDesc = document.querySelector('#toast-desc');
   const recordsPanel = document.querySelector('#records-panel');
   const badgeCount = document.querySelector('#badge-count');
   const badgeList = document.querySelector('#badge-list');
@@ -48,6 +65,9 @@
   const soundMutedKey = 'night-shift-sound-muted';
   const achievementsKey = 'night-shift-achievements';
   const leaderboardKey = 'night-shift-leaderboard';
+  const settingsKey = 'night-shift-settings';
+  const progressKey = 'night-shift-progress';
+  const MAX_PARTICLES = 120;
   const levelDuration = 60;
   const routeDuration = 45;
   const routeBonusPerSecond = 20;
@@ -58,8 +78,31 @@
     { id: 'pipe-veteran', icon: '3', title: 'Bay Regular', description: 'Clear workshop level 3.' },
     { id: 'workshop-ace', icon: '1K', title: 'Workshop Ace', description: 'Score at least 1,000 points.' },
     { id: 'pipe-master', icon: '7', title: 'Pipe Master', description: 'Solve a level 7 route.' },
+    { id: 'breach-hero', icon: 'B', title: 'Breach Hero', description: 'Seal the mid-shift Emergency Breach.' },
+    { id: 'overdrive-pro', icon: '3X', title: 'Overdrive Pro', description: 'Activate 3-pump Overdrive ×3.' },
     { id: 'final-engineer', icon: 'F', title: 'Final Engineer', description: 'Complete the Level 08 Final Challenge.' }
   ];
+  const difficultyConfig = {
+    relaxed: { label: 'RELAXED', speedScale: 0.85, routeOffset: 10 },
+    standard: { label: 'STANDARD', speedScale: 1.0, routeOffset: 0 },
+    veteran: { label: 'VETERAN', speedScale: 1.15, routeOffset: -5 }
+  };
+  const difficultyOrder = ['relaxed', 'standard', 'veteran'];
+  const savedSettings = readStoredObject(settingsKey);
+  let settings = {
+    reducedMotion: Boolean(savedSettings.reducedMotion),
+    difficulty: difficultyConfig[savedSettings.difficulty] ? savedSettings.difficulty : 'standard'
+  };
+  const savedProgress = readStoredObject(progressKey);
+  let progressStats = {
+    totalRuns: Number(savedProgress.totalRuns) || 0,
+    totalClears: Number(savedProgress.totalClears) || 0,
+    totalDrops: Number(savedProgress.totalDrops) || 0,
+    bestCombo: Math.max(1, Number(savedProgress.bestCombo) || 1)
+  };
+  let toastRemaining = 0;
+  let screenShake = 0;
+  let resetConfirmArmed = false;
   const unlockedAchievements = new Set(readStoredArray(achievementsKey).filter(id => achievementCatalog.some(achievement => achievement.id === id)));
   let leaderboardEntries = readStoredArray(leaderboardKey)
     .filter(entry => entry && typeof entry === 'object' && !Array.isArray(entry))
@@ -155,6 +198,8 @@
   updateComboHud();
   updateLevelHud();
   updateSoundButton();
+  applyMotionSetting();
+  updateSettingsUI();
   renderRecords();
 
   function formatScore(value) {
@@ -163,6 +208,57 @@
 
   function formatLevel(value) {
     return String(value).padStart(2, '0');
+  }
+
+  function safeStorageSet(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  }
+
+  function readStoredObject(key) {
+    try {
+      const value = JSON.parse(localStorage.getItem(key) || '{}');
+      return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveSettings() {
+    safeStorageSet(settingsKey, JSON.stringify(settings));
+  }
+
+  function saveProgress() {
+    safeStorageSet(progressKey, JSON.stringify(progressStats));
+  }
+
+  function applyMotionSetting() {
+    if (document.body && document.body.classList) {
+      document.body.classList.toggle('reduced-motion', settings.reducedMotion);
+    }
+  }
+
+  function updateSettingsUI() {
+    settingSound.textContent = soundEnabled ? 'ON' : 'OFF';
+    settingSound.setAttribute('aria-pressed', String(soundEnabled));
+    settingSound.classList.toggle('is-off', !soundEnabled);
+    settingMotion.textContent = settings.reducedMotion ? 'ON' : 'OFF';
+    settingMotion.setAttribute('aria-pressed', String(settings.reducedMotion));
+    settingMotion.classList.toggle('is-off', !settings.reducedMotion);
+    settingDifficulty.textContent = difficultyConfig[settings.difficulty].label;
+    progressSummary.textContent = `Best ${formatScore(best)} · Runs ${progressStats.totalRuns} · Clears ${progressStats.totalClears}`;
+    settingReset.textContent = resetConfirmArmed ? 'CONFIRM?' : 'RESET';
+  }
+
+  function showAchievementToast(achievement) {
+    toastIcon.textContent = achievement.icon;
+    toastTitle.textContent = `BADGE: ${achievement.title}`;
+    toastDesc.textContent = achievement.description;
+    toastRemaining = 3.2;
+    achievementToast.hidden = false;
   }
 
   function readStoredArray(key) {
@@ -207,9 +303,11 @@
 
   function awardAchievement(id) {
     if (unlockedAchievements.has(id)) return false;
-    if (!achievementCatalog.some(achievement => achievement.id === id)) return false;
+    const achievement = achievementCatalog.find(item => item.id === id);
+    if (!achievement) return false;
     unlockedAchievements.add(id);
-    localStorage.setItem(achievementsKey, JSON.stringify([...unlockedAchievements]));
+    safeStorageSet(achievementsKey, JSON.stringify([...unlockedAchievements]));
+    showAchievementToast(achievement);
     renderRecords();
     return true;
   }
@@ -785,8 +883,9 @@
 
   function toggleSound() {
     soundEnabled = !soundEnabled;
-    localStorage.setItem(soundMutedKey, String(!soundEnabled));
+    safeStorageSet(soundMutedKey, String(!soundEnabled));
     updateSoundButton();
+    updateSettingsUI();
     if (soundEnabled) playSound('start');
   }
 
@@ -1283,6 +1382,11 @@
   }
 
   function render(time = 0) {
+    ctx.save();
+    if (screenShake > 0.01 && !settings.reducedMotion) {
+      const mag = screenShake * 7;
+      ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+    }
     drawBackground(time);
     drawPipeFlow(time);
     pumps.forEach(drawPump);
@@ -1300,6 +1404,7 @@
       ctx.fillText('SHIFT STARTS WHEN YOU DO', W - 28, 35);
       ctx.textAlign = 'left';
     }
+    ctx.restore();
   }
 
   function spawnObject() {
@@ -1353,7 +1458,8 @@
   }
 
   function burst(x, y, color, count = 10, shape = 'spark') {
-    for (let index = 0; index < count; index += 1) {
+    const allowed = Math.max(0, Math.min(count, MAX_PARTICLES - particles.length));
+    for (let index = 0; index < allowed; index += 1) {
       const angle = Math.random() * Math.PI * 2;
       const speed = 45 + Math.random() * 150;
       const life = 0.45 + Math.random() * 0.5;
@@ -1440,16 +1546,20 @@
     player.invulnerable = Math.max(0, player.invulnerable - delta);
 
     const overdrive = isFinalChallenge && pumps.every(pump => pump.flow >= 0.45);
+    if (overdrive) awardAchievement('overdrive-pro');
+    const diffSpeed = difficultyConfig[settings.difficulty].speedScale;
     for (const item of objects) {
       const filterEffect = item.type === 'bolt'
-        ? 1 - pumps[1].flow * 0.45
-        : item.type === 'gear' ? 1 - pumps[1].flow * 0.35 : 1;
+        ? (1 - pumps[1].flow * 0.45) * diffSpeed
+        : item.type === 'gear' ? (1 - pumps[1].flow * 0.35) * diffSpeed : 1;
       item.y += item.speed * filterEffect * delta;
       item.rotation += item.spin * delta;
       const hitDistance = item.size + player.radius * 0.72;
       if (Math.hypot(item.x - player.x, item.y - player.y) < hitDistance) {
         if (item.type === 'water') {
           const combo = registerComboAction();
+          progressStats.totalDrops += 1;
+          progressStats.bestCombo = Math.max(progressStats.bestCombo, combo.multiplier);
           if (isFinalChallenge) {
             finalDropsCaught += 1;
             finalPeakCombo = Math.max(finalPeakCombo, combo.multiplier);
@@ -1470,6 +1580,7 @@
           playSound('collect');
           item.remove = true;
         } else if (player.invulnerable <= 0) {
+          screenShake = 1;
           playSound('hit');
           hideHint();
           endRun();
@@ -1487,6 +1598,7 @@
       } else {
         vent.activeTimer -= delta;
         if (vent.activeTimer > 0 && player.invulnerable <= 0 && Math.abs(player.x - vent.x) < 28 + player.radius * 0.6) {
+          screenShake = 1;
           playSound('hit');
           hideHint();
           endRun();
@@ -1547,6 +1659,11 @@
   function frame(time) {
     const delta = Math.min((time - (lastTime || time)) / 1000, 0.04);
     lastTime = time;
+    if (screenShake > 0) screenShake = Math.max(0, screenShake - delta * 2.8);
+    if (toastRemaining > 0) {
+      toastRemaining = Math.max(0, toastRemaining - delta);
+      if (toastRemaining === 0) achievementToast.hidden = true;
+    }
     if (state === 'puzzling') updatePipeTimer(delta);
     else if (state === 'running') update(delta);
     else if (state === 'over') updateParticles(delta);
@@ -1573,7 +1690,8 @@
     ventClock = 0;
     elapsed = isFinalChallenge ? 0 : (level - 1) * levelDuration;
     levelRemaining = isFinalChallenge ? FC.FINAL_SHIFT_DURATION : levelDuration;
-    routeRemaining = isFinalChallenge ? FC.FINAL_ROUTE_DURATION : routeDuration;
+    const diffOffset = difficultyConfig[settings.difficulty].routeOffset;
+    routeRemaining = Math.max(20, (isFinalChallenge ? FC.FINAL_ROUTE_DURATION : routeDuration) + diffOffset);
     state = 'puzzling';
     displayedSecond = -1;
     updateLevelHud();
@@ -1590,9 +1708,10 @@
     screenMode = 'pipePuzzle';
     setStatus('ROUTING');
     hideHint();
+    victoryStats.hidden = true;
+    settingsPanel.hidden = true;
     screen.classList.add('is-hidden');
-    screen.classList.remove('is-instructions');
-    screen.classList.remove('is-records');
+    screen.classList.remove('is-instructions', 'is-records', 'is-settings');
     recordsPanel.hidden = true;
     pauseBadge.hidden = true;
     pauseButton.disabled = true;
@@ -1617,7 +1736,10 @@
     const baseRouteBonus = Math.ceil(routeRemaining) * routeBonusPerSecond;
     const routeBonus = (pressureImpellerEnabled ? Math.floor(baseRouteBonus * 1.5) : baseRouteBonus)
       + (wasBreach ? FC.FINAL_BREACH_BONUS : 0);
-    if (wasBreach) finalBreachBonus = routeBonus;
+    if (wasBreach) {
+      finalBreachBonus = routeBonus;
+      awardAchievement('breach-hero');
+    }
     score += routeBonus;
     scoreText.textContent = formatScore(score);
     if (routeRemaining >= 25) awardAchievement('quick-fitter');
@@ -1661,8 +1783,23 @@
   }
 
   function beginRun() {
+    progressStats.totalRuns += 1;
+    saveProgress();
     currentRunId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     beginLevel(highestUnlockedLevel, true);
+  }
+
+  function computeVictoryGrade(finalScore, isFinal) {
+    if (isFinal) {
+      if (finalScore >= 4500) return 'S';
+      if (finalScore >= 3000) return 'A';
+      if (finalScore >= 1800) return 'B';
+      return 'C';
+    }
+    if (finalScore >= 2500) return 'S';
+    if (finalScore >= 1400) return 'A';
+    if (finalScore >= 700) return 'B';
+    return 'C';
   }
 
   function restartCurrentLevel() {
@@ -1677,25 +1814,35 @@
     if (state !== 'running') return;
     if (currentLevel >= 3) awardAchievement('pipe-veteran');
     if (isFinalChallenge) awardAchievement('final-engineer');
+    progressStats.totalClears += 1;
+    saveProgress();
     saveLeaderboardEntry();
     updateLevelHud();
     hideHint();
     playSound('clear');
     steamVents = [];
     highestUnlockedLevel = Math.min(FC.FINAL_LEVEL, Math.max(highestUnlockedLevel, currentLevel + 1));
-    localStorage.setItem(unlockedLevelKey, String(highestUnlockedLevel));
+    safeStorageSet(unlockedLevelKey, String(highestUnlockedLevel));
     if (score > best) {
       best = score;
-      localStorage.setItem(storageKey, String(best));
+      safeStorageSet(storageKey, String(best));
       bestText.textContent = formatScore(best);
     }
+    updateSettingsUI();
+    victoryGrade.textContent = computeVictoryGrade(score, isFinalChallenge);
+    victoryScore.textContent = formatScore(score);
+    victoryCombo.textContent = `×${Math.max(comboMultiplier, finalPeakCombo)}`;
+    victoryDrops.textContent = String(isFinalChallenge ? finalDropsCaught : progressStats.totalDrops);
+    victoryBreach.textContent = `+${isFinalChallenge ? finalBreachBonus : 0}`;
+    victoryStats.hidden = false;
+    settingsPanel.hidden = true;
     pauseButton.disabled = true;
     pipePuzzle.hidden = true;
     pipePuzzle.classList.remove('is-final', 'is-emergency');
     pipeGrid.classList.remove('is-final');
     instructionsPanel.hidden = true;
     recordsPanel.hidden = true;
-    screen.classList.remove('is-records', 'is-instructions', 'is-hidden');
+    screen.classList.remove('is-records', 'is-instructions', 'is-settings', 'is-hidden');
     pauseBadge.hidden = true;
     if (isFinalChallenge) {
       state = 'finalComplete';
@@ -1758,6 +1905,7 @@
     puzzleMode = 'standard';
     isFinalChallenge = false;
     steamVents = [];
+    resetConfirmArmed = false;
     hideHint();
     pauseBadge.hidden = true;
     pauseButton.disabled = true;
@@ -1765,8 +1913,9 @@
     pipePuzzle.classList.remove('is-final', 'is-emergency');
     pipeGrid.classList.remove('is-final');
     recordsPanel.hidden = true;
-    screen.classList.remove('is-records');
-    screen.classList.remove('is-instructions');
+    settingsPanel.hidden = true;
+    victoryStats.hidden = true;
+    screen.classList.remove('is-records', 'is-instructions', 'is-settings');
     setStatus('READY');
     updateLevelHud();
     screenKicker.textContent = 'WORKSHOP SESSION / 01';
@@ -1776,6 +1925,46 @@
     menuOptions.hidden = false;
     instructionsPanel.hidden = true;
     screen.classList.remove('is-hidden');
+  }
+
+  function showSettings() {
+    state = 'ready';
+    screenMode = 'settings';
+    resetConfirmArmed = false;
+    recordsPanel.hidden = true;
+    victoryStats.hidden = true;
+    instructionsPanel.hidden = true;
+    settingsPanel.hidden = false;
+    screen.classList.remove('is-instructions', 'is-records', 'is-hidden');
+    screen.classList.add('is-settings');
+    screenKicker.textContent = 'PREFERENCES / LOCAL';
+    screenTitle.innerHTML = '<em>SETTINGS.</em>';
+    screenCopy.textContent = 'Adjust workshop audio, motion, difficulty, and saved progress.';
+    startButton.querySelector('span:first-child').textContent = 'BACK TO MENU';
+    menuOptions.hidden = true;
+    updateSettingsUI();
+  }
+
+  function resetAllProgress() {
+    if (!resetConfirmArmed) {
+      resetConfirmArmed = true;
+      updateSettingsUI();
+      return;
+    }
+    resetConfirmArmed = false;
+    best = 0;
+    highestUnlockedLevel = 1;
+    currentLevel = 1;
+    unlockedAchievements.clear();
+    leaderboardEntries = [];
+    progressStats = { totalRuns: 0, totalClears: 0, totalDrops: 0, bestCombo: 1 };
+    [storageKey, unlockedLevelKey, achievementsKey, leaderboardKey, progressKey].forEach(key => {
+      try { localStorage.removeItem(key); } catch {}
+    });
+    bestText.textContent = formatScore(0);
+    updateLevelHud();
+    renderRecords();
+    updateSettingsUI();
   }
 
   function showInstructions() {
@@ -1833,7 +2022,7 @@
       beginLevel(currentLevel + 1);
       return;
     }
-    if (screenMode === 'instructions' || screenMode === 'exit' || screenMode === 'records') {
+    if (screenMode === 'instructions' || screenMode === 'exit' || screenMode === 'records' || screenMode === 'settings') {
       showMainMenu();
       return;
     }
@@ -1860,6 +2049,21 @@
   instructionsButton.addEventListener('click', showInstructions);
   recordsButton.addEventListener('click', showRecords);
   finalButton.addEventListener('click', beginFinalChallenge);
+  settingsButton.addEventListener('click', showSettings);
+  settingSound.addEventListener('click', toggleSound);
+  settingMotion.addEventListener('click', () => {
+    settings.reducedMotion = !settings.reducedMotion;
+    saveSettings();
+    applyMotionSetting();
+    updateSettingsUI();
+  });
+  settingDifficulty.addEventListener('click', () => {
+    const nextIdx = (difficultyOrder.indexOf(settings.difficulty) + 1) % difficultyOrder.length;
+    settings.difficulty = difficultyOrder[nextIdx];
+    saveSettings();
+    updateSettingsUI();
+  });
+  settingReset.addEventListener('click', resetAllProgress);
   exitButton.addEventListener('click', showExitMessage);
   soundButton.addEventListener('click', toggleSound);
   pipeReset.addEventListener('click', resetPipePuzzle);

@@ -49,11 +49,12 @@
                 <button class="menu-option menu-exit" id="exit-button" type="button"><span>02</span> EXIT GAME <span aria-hidden="true">×</span></button>
                 <button class="menu-option" id="records-button" type="button"><span>03</span> RECORDS <span aria-hidden="true">↗</span></button>
                 <button class="menu-option menu-final" id="final-button" type="button"><span>04</span> FINAL CHALLENGE <span aria-hidden="true">★</span></button>
+                <button class="menu-option" id="settings-button" type="button"><span>05</span> SETTINGS <span aria-hidden="true">⚙</span></button>
               </div>
             </div>
             <section class="records-panel" id="records-panel" aria-label="Achievements and leaderboard" hidden>
               <div class="record-column">
-                <div class="record-heading"><span>BADGES</span><strong id="badge-count">0 / 7</strong></div>
+                <div class="record-heading"><span>BADGES</span><strong id="badge-count">0 / 9</strong></div>
                 <ul class="badge-list" id="badge-list"></ul>
               </div>
               <div class="record-column">
@@ -61,9 +62,37 @@
                 <ol class="leaderboard-list" id="leaderboard-list"></ol>
               </div>
             </section>
-            <div class="screen-foot"><span>FIELD NOTES</span><span>01 — 03</span></div>
+            <section class="settings-panel" id="settings-panel" aria-label="Game settings" hidden>
+              <div class="setting-row">
+                <div><strong>Sound FX</strong><small>Web Audio workshop effects</small></div>
+                <button class="setting-toggle" id="setting-sound" type="button" aria-pressed="true">ON</button>
+              </div>
+              <div class="setting-row">
+                <div><strong>Reduced Motion</strong><small>Minimize shake and pulse effects</small></div>
+                <button class="setting-toggle" id="setting-motion" type="button" aria-pressed="false">OFF</button>
+              </div>
+              <div class="setting-row">
+                <div><strong>Difficulty</strong><small>Adjust hazard speed &amp; route time</small></div>
+                <button class="setting-toggle" id="setting-difficulty" type="button">STANDARD</button>
+              </div>
+              <div class="setting-row">
+                <div><strong>Saved Progress</strong><small id="progress-summary">Best 0000 · Runs 0 · Clears 0</small></div>
+                <button class="setting-toggle setting-danger" id="setting-reset" type="button">RESET</button>
+              </div>
+            </section>
+            <div class="victory-stats" id="victory-stats" aria-label="Victory summary" hidden>
+              <div class="victory-grade" id="victory-grade">S</div>
+              <div class="victory-grid">
+                <div><span>SCORE</span><strong id="victory-score">0000</strong></div>
+                <div><span>PEAK COMBO</span><strong id="victory-combo">×1</strong></div>
+                <div><span>DROPS</span><strong id="victory-drops">0</strong></div>
+                <div><span>BREACH</span><strong id="victory-breach">+0</strong></div>
+              </div>
+            </div>
+            <div class="screen-foot"><span>FIELD NOTES</span><span>01 — 05</span></div>
           </section>
           <div class="pause-badge" id="pause-badge" hidden>PAUSED</div>
+          <div class="achievement-toast" id="achievement-toast" role="status" aria-live="polite" hidden><span class="toast-icon" id="toast-icon">★</span><div><strong id="toast-title">Badge Unlocked</strong><small id="toast-desc"></small></div></div>
           <div class="game-hint" id="game-hint" aria-live="polite" hidden><span class="hint-tag">TIP</span><span id="hint-text"></span></div>
           <section class="pipe-puzzle" id="pipe-puzzle" aria-labelledby="pipe-puzzle-title" hidden>
             <div class="pipe-puzzle-kicker"><span id="pipe-kicker-label">ROUTE CHECK / LEVEL <strong id="pipe-level">01</strong></span><span id="pipe-bonus-label">FAST BONUS +20 / SEC</span></div>
