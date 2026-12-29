@@ -30,12 +30,7 @@
   let lastTime = 0;
   let objects = [];
   let particles = [];
-  let stars = Array.from({ length: 95 }, (_, index) => ({
-    x: (index * 173.7) % W,
-    y: (index * 89.3) % H,
-    size: index % 8 === 0 ? 2 : 1,
-    phase: index * 0.41
-  }));
+  const leakPoints = [260, 485, 710];
   const player = { x: W / 2, y: H - 74, radius: 17, speed: 390, invulnerable: 0 };
 
   bestText.textContent = formatScore(best);
@@ -48,42 +43,176 @@
     statusText.textContent = value;
   }
 
+  function drawPipe(points, width = 14) {
+    const strokePath = () => {
+      ctx.beginPath();
+      points.forEach(([x, y], index) => {
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    };
+    ctx.save();
+    ctx.lineCap = 'square';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#202a27';
+    ctx.lineWidth = width + 7;
+    strokePath();
+    ctx.strokeStyle = '#718078';
+    ctx.lineWidth = width;
+    strokePath();
+    ctx.strokeStyle = 'rgba(217, 226, 205, .6)';
+    ctx.lineWidth = 2;
+    strokePath();
+    ctx.restore();
+  }
+
+  function drawDrop(x, y, size, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, y - size);
+    ctx.bezierCurveTo(x + size * 0.18, y - size * 0.4, x + size * 0.86, y + size * 0.32, x, y + size);
+    ctx.bezierCurveTo(x - size * 0.86, y + size * 0.32, x - size * 0.18, y - size * 0.4, x, y - size);
+    ctx.fill();
+  }
+
   function drawBackground(time) {
     const gradient = ctx.createLinearGradient(0, 0, 0, H);
-    gradient.addColorStop(0, '#1b2b2c');
-    gradient.addColorStop(1, '#101a1d');
+    gradient.addColorStop(0, '#657066');
+    gradient.addColorStop(0.66, '#444d47');
+    gradient.addColorStop(1, '#303632');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, W, H);
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(190, 219, 192, 0.055)';
-    ctx.lineWidth = 1;
-    for (let x = 26; x < W; x += 48) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, H);
-      ctx.stroke();
+    ctx.fillStyle = 'rgba(220, 226, 205, .045)';
+    for (let x = 0; x < W; x += 160) {
+      ctx.fillRect(x, 0, 1, 455);
+      ctx.fillRect(x + 78, 0, 1, 455);
     }
-    for (let y = 24; y < H; y += 48) {
+    ctx.strokeStyle = 'rgba(24, 31, 28, .23)';
+    ctx.lineWidth = 2;
+    for (let y = 55; y < 430; y += 86) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(W, y);
       ctx.stroke();
     }
-    for (const star of stars) {
-      const alpha = 0.22 + (Math.sin(time * 0.001 + star.phase) + 1) * 0.17;
-      ctx.fillStyle = `rgba(218, 237, 206, ${alpha})`;
-      ctx.fillRect(star.x, star.y, star.size, star.size);
+
+    ctx.fillStyle = '#38433d';
+    ctx.fillRect(170, 235, 620, 173);
+    ctx.strokeStyle = 'rgba(213, 221, 199, .16)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(170, 235, 620, 173);
+    ctx.fillStyle = 'rgba(20, 28, 25, .48)';
+    for (let x = 185; x < 780; x += 24) {
+      for (let y = 248; y < 398; y += 22) {
+        ctx.beginPath();
+        ctx.arc(x, y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(215, 244, 124, 0.12)';
-    ctx.setLineDash([3, 10]);
+    ctx.fillStyle = '#65736a';
+    ctx.fillRect(49, 48, 111, 121);
+    ctx.fillStyle = '#293631';
+    ctx.fillRect(58, 57, 93, 103);
+    ctx.fillStyle = 'rgba(75, 190, 205, .7)';
+    ctx.fillRect(65, 103, 79, 50);
+    ctx.fillStyle = 'rgba(164, 238, 233, .6)';
+    ctx.fillRect(65, 101, 79, 3);
+    ctx.strokeStyle = '#9da997';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(58, 57, 93, 103);
+    ctx.fillStyle = '#d7dfca';
+    ctx.font = '9px monospace';
+    ctx.fillText('WATER', 82, 87);
+    ctx.fillStyle = 'rgba(220, 228, 205, .72)';
+    ctx.fillRect(86, 35, 38, 13);
+    ctx.fillStyle = '#313b36';
+    ctx.fillRect(89, 39, 32, 7);
+    ctx.restore();
+
+    drawPipe([[124, 167], [124, 177], [899, 177]], 13);
+    drawPipe([[180, 177], [180, 202]], 10);
+    drawPipe([[840, 177], [840, 202]], 10);
+    leakPoints.forEach((x, index) => {
+      drawPipe([[x, 177], [x, 216], [x + 10, 216]], 8);
+      ctx.save();
+      ctx.fillStyle = '#b28a58';
+      ctx.fillRect(x - 9, 185, 18, 5);
+      ctx.fillStyle = '#d7c08b';
+      ctx.fillRect(x - 6, 185, 3, 5);
+      const dripPhase = (time * 0.00065 + index * 0.37) % 1;
+      if (dripPhase < 0.72) {
+        const dripY = 229 + (dripPhase / 0.72) * 24;
+        ctx.shadowColor = '#78d7df';
+        ctx.shadowBlur = 8;
+        drawDrop(x + 10, dripY, 5, '#78d7df');
+      }
+      ctx.restore();
+    });
+
+    ctx.save();
+    ctx.fillStyle = '#758076';
+    ctx.fillRect(790, 55, 107, 28);
+    ctx.fillStyle = '#f2d394';
+    ctx.fillRect(800, 82, 87, 5);
+    ctx.fillStyle = `rgba(245, 210, 135, ${0.08 + Math.sin(time * 0.003) * 0.015})`;
     ctx.beginPath();
-    ctx.moveTo(28, H - 27);
-    ctx.lineTo(W - 28, H - 27);
+    ctx.moveTo(801, 88);
+    ctx.lineTo(888, 88);
+    ctx.lineTo(955, 227);
+    ctx.lineTo(735, 227);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.strokeStyle = '#b0a27d';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(346, 290);
+    ctx.lineTo(367, 256);
+    ctx.lineTo(390, 290);
     ctx.stroke();
+    ctx.strokeStyle = '#bf7855';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(564, 274);
+    ctx.lineTo(564, 314);
+    ctx.moveTo(552, 285);
+    ctx.lineTo(576, 285);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.fillStyle = '#725c43';
+    ctx.fillRect(105, 425, 750, 14);
+    ctx.fillStyle = '#b18a5c';
+    ctx.fillRect(105, 421, 750, 6);
+    ctx.fillStyle = '#594a39';
+    ctx.fillRect(121, 439, 718, 52);
+    ctx.fillStyle = '#8b714f';
+    ctx.fillRect(121, 439, 718, 4);
+    ctx.fillStyle = '#403c33';
+    ctx.fillRect(148, 452, 190, 27);
+    ctx.fillRect(366, 452, 190, 27);
+    ctx.fillRect(584, 452, 190, 27);
+    ctx.fillStyle = '#b18a5c';
+    ctx.fillRect(232, 462, 22, 3);
+    ctx.fillRect(450, 462, 22, 3);
+    ctx.fillRect(668, 462, 22, 3);
+    ctx.restore();
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(205, 215, 191, .58)';
+    ctx.font = '9px monospace';
+    ctx.fillText('MAIN LINE  /  03', 179, 222);
+    ctx.fillText('REPAIR BENCH', 123, 414);
     ctx.restore();
   }
 
@@ -94,32 +223,49 @@
     const y = player.y;
     ctx.save();
     ctx.translate(x, y);
-    ctx.shadowColor = '#d7f47c';
-    ctx.shadowBlur = 22;
-    ctx.fillStyle = '#d7f47c';
+    ctx.fillStyle = 'rgba(16, 20, 17, .45)';
     ctx.beginPath();
-    ctx.moveTo(0, -23);
-    ctx.lineTo(15, 11);
-    ctx.lineTo(0, 6);
-    ctx.lineTo(-15, 11);
+    ctx.ellipse(0, 22, 15, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#25332d';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-5, 8);
+    ctx.lineTo(-7, 18);
+    ctx.moveTo(5, 8);
+    ctx.lineTo(7, 18);
+    ctx.stroke();
+    ctx.fillStyle = '#252d29';
+    ctx.fillRect(-12, 16, 9, 5);
+    ctx.fillRect(3, 16, 9, 5);
+    ctx.fillStyle = '#8eb36b';
+    ctx.fillRect(-10, -5, 20, 17);
+    ctx.fillStyle = '#c9d5a5';
+    ctx.fillRect(-2, -4, 4, 15);
+    ctx.strokeStyle = '#d0aa72';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-9, -1);
+    ctx.lineTo(-15, 7);
+    ctx.moveTo(9, -1);
+    ctx.lineTo(15, 7);
+    ctx.stroke();
+    ctx.fillStyle = '#d0a47c';
+    ctx.beginPath();
+    ctx.arc(0, -13, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e08b51';
+    ctx.beginPath();
+    ctx.moveTo(-10, -14);
+    ctx.quadraticCurveTo(-9, -25, 1, -24);
+    ctx.quadraticCurveTo(10, -23, 10, -14);
+    ctx.lineTo(7, -12);
+    ctx.lineTo(-8, -12);
     ctx.closePath();
     ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = '#20302b';
-    ctx.beginPath();
-    ctx.moveTo(0, -12);
-    ctx.lineTo(5, 5);
-    ctx.lineTo(-5, 5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#f08a5d';
-    ctx.globalAlpha = 0.65 + Math.sin(time * 0.025) * 0.25;
-    ctx.beginPath();
-    ctx.moveTo(-5, 12);
-    ctx.lineTo(0, 23 + Math.random() * 5);
-    ctx.lineTo(5, 12);
-    ctx.closePath();
-    ctx.fill();
+    ctx.fillStyle = '#f0be74';
+    ctx.fillRect(-12, -15, 24, 3);
     ctx.restore();
   }
 
@@ -127,37 +273,34 @@
     ctx.save();
     ctx.translate(item.x, item.y);
     ctx.rotate(item.rotation);
-    if (item.type === 'shard') {
-      ctx.shadowColor = '#d7f47c';
-      ctx.shadowBlur = 18;
-      ctx.fillStyle = '#d7f47c';
-      ctx.beginPath();
-      ctx.moveTo(0, -item.size);
-      ctx.lineTo(item.size * 0.67, 0);
-      ctx.lineTo(0, item.size);
-      ctx.lineTo(-item.size * 0.67, 0);
-      ctx.closePath();
-      ctx.fill();
+    if (item.type === 'water') {
+      ctx.shadowColor = '#78d7df';
+      ctx.shadowBlur = 16;
+      drawDrop(0, 0, item.size, '#78d7df');
       ctx.shadowBlur = 0;
-      ctx.strokeStyle = 'rgba(255,255,255,.7)';
-      ctx.stroke();
+      ctx.fillStyle = 'rgba(242, 255, 248, .78)';
+      ctx.fillRect(-2, -item.size * 0.45, 2, 4);
     } else {
-      ctx.fillStyle = '#e9815b';
+      ctx.fillStyle = '#86918b';
+      ctx.fillRect(-3, -item.size * 0.35, 6, item.size * 1.35);
+      ctx.fillStyle = '#c1a779';
       ctx.beginPath();
-      ctx.moveTo(-item.size, -item.size * 0.2);
-      ctx.lineTo(-item.size * 0.45, -item.size);
-      ctx.lineTo(item.size * 0.48, -item.size * 0.8);
-      ctx.lineTo(item.size, item.size * 0.28);
-      ctx.lineTo(item.size * 0.2, item.size);
-      ctx.lineTo(-item.size * 0.74, item.size * 0.69);
+      ctx.moveTo(-item.size * 0.72, -item.size * 0.3);
+      ctx.lineTo(-item.size * 0.38, -item.size * 0.82);
+      ctx.lineTo(item.size * 0.38, -item.size * 0.82);
+      ctx.lineTo(item.size * 0.72, -item.size * 0.3);
+      ctx.lineTo(item.size * 0.38, item.size * 0.18);
+      ctx.lineTo(-item.size * 0.38, item.size * 0.18);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(73, 39, 31, .45)';
+      ctx.strokeStyle = '#665b49';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(-item.size * 0.4, -item.size * 0.1);
-      ctx.lineTo(item.size * 0.3, item.size * 0.4);
+      ctx.moveTo(-item.size * 0.28, -item.size * 0.3);
+      ctx.lineTo(item.size * 0.28, -item.size * 0.3);
       ctx.stroke();
+      ctx.fillStyle = '#d8c59d';
+      ctx.fillRect(-1, item.size * 0.52, 2, 3);
     }
     ctx.restore();
   }
@@ -186,24 +329,25 @@
     drawParticles();
     drawPlayer(time);
     if (state === 'ready') {
-      ctx.fillStyle = 'rgba(215, 244, 124, .7)';
+      ctx.fillStyle = 'rgba(235, 223, 180, .78)';
       ctx.font = '10px monospace';
-      ctx.fillText('ORBITAL RELAY / 07', 28, 35);
-      ctx.fillStyle = 'rgba(226, 238, 226, .42)';
+      ctx.fillText('BAY 03 / RESERVOIR', 28, 35);
+      ctx.fillStyle = 'rgba(226, 238, 226, .7)';
       ctx.textAlign = 'right';
-      ctx.fillText('AWAITING PILOT', W - 28, 35);
+      ctx.fillText('SHIFT STARTS WHEN YOU DO', W - 28, 35);
       ctx.textAlign = 'left';
     }
   }
 
   function spawnObject() {
-    const shard = Math.random() < 0.27;
+    const water = Math.random() < 0.27;
+    const leakX = leakPoints[Math.floor(Math.random() * leakPoints.length)];
     objects.push({
-      type: shard ? 'shard' : 'debris',
-      x: 45 + Math.random() * (W - 90),
-      y: -25,
-      size: shard ? 11 : 13 + Math.random() * 10,
-      speed: (shard ? 150 : 190) + Math.min(elapsed * 3.2, 230) + Math.random() * 55,
+      type: water ? 'water' : 'bolt',
+      x: water ? leakX + (Math.random() - 0.5) * 12 : 45 + Math.random() * (W - 90),
+      y: water ? 230 : -25,
+      size: water ? 9 : 13 + Math.random() * 5,
+      speed: (water ? 175 : 205) + Math.min(elapsed * 3.2, 230) + Math.random() * 45,
       rotation: Math.random() * Math.PI * 2,
       spin: (Math.random() - 0.5) * 2.8
     });
@@ -243,14 +387,14 @@
       item.rotation += item.spin * delta;
       const hitDistance = item.size + player.radius * 0.72;
       if (Math.hypot(item.x - player.x, item.y - player.y) < hitDistance) {
-        if (item.type === 'shard') {
+        if (item.type === 'water') {
           score += 100;
           scoreText.textContent = formatScore(score);
-          burst(item.x, item.y, '#d7f47c', 12);
+          burst(item.x, item.y, '#78d7df', 12);
           item.remove = true;
         } else {
           endRun();
-          burst(player.x, player.y, '#f08a5d', 24);
+          burst(player.x, player.y, '#e08b51', 24);
           return;
         }
       }
@@ -292,16 +436,16 @@
     if (state !== 'running') return;
     state = 'over';
     screenMode = 'gameover';
-    setStatus('SIGNAL LOST');
+    setStatus('SHIFT ENDED');
     pauseButton.disabled = true;
     if (score > best) {
       best = score;
       localStorage.setItem(storageKey, String(best));
       bestText.textContent = formatScore(best);
     }
-    screenKicker.textContent = 'TRANSMISSION ENDED';
-    screenTitle.innerHTML = 'SIGNAL<br><em>LOST.</em>';
-    screenCopy.innerHTML = `You brought back ${formatScore(score)} points.<br>The relay is waiting when you are.`;
+    screenKicker.textContent = 'SHIFT COMPLETE';
+    screenTitle.innerHTML = 'SHIFT<br><em>OVER.</em>';
+    screenCopy.innerHTML = `You saved ${formatScore(score)} points.<br>The workshop is still dripping.`;
     startButton.querySelector('span:first-child').textContent = 'RUN IT BACK';
     menuOptions.hidden = true;
     instructionsPanel.hidden = true;
@@ -313,9 +457,9 @@
     state = 'ready';
     screenMode = 'menu';
     setStatus('READY');
-    screenKicker.textContent = 'ARCADE TRANSMISSION / 01';
+    screenKicker.textContent = 'WORKSHOP SESSION / 01';
     screenTitle.innerHTML = 'NIGHT<br><em>SHIFT.</em>';
-    screenCopy.innerHTML = 'The old relay is still out there.<br>Keep the signal alive.';
+    screenCopy.innerHTML = "Clock's out. The workshop isn't.<br>Catch clean water and dodge loose bolts.";
     startButton.querySelector('span:first-child').textContent = 'START GAME';
     menuOptions.hidden = false;
     instructionsPanel.hidden = true;
@@ -324,9 +468,9 @@
 
   function showInstructions() {
     screenMode = 'instructions';
-    screenKicker.textContent = 'FIELD GUIDE / 01';
-    screenTitle.innerHTML = 'FLIGHT<br><em>NOTES.</em>';
-    screenCopy.textContent = 'A few things to know before takeoff.';
+    screenKicker.textContent = 'SHOP NOTES / BAY 03';
+    screenTitle.innerHTML = 'MIND<br><em>THE PIPES.</em>';
+    screenCopy.textContent = 'Keep the workbench clear and your boots dry.';
     startButton.querySelector('span:first-child').textContent = 'BACK TO MENU';
     menuOptions.hidden = true;
     instructionsPanel.hidden = false;

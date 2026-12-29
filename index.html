@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101619">
-  <title>Night Shift — A Signal Run Game</title>
+  <title>Night Shift — Workshop Run</title>
   <link rel="stylesheet" href="css/style.css">
   <script src="js/game.js" defer></script>
 </head>
@@ -12,30 +12,30 @@
   <main class="game-shell">
     <header class="topbar">
       <a class="wordmark" href="#" aria-label="Night Shift home"><span class="brand-mark" aria-hidden="true"></span> NIGHT SHIFT</a>
-      <div class="topbar-note"><span class="live-dot" aria-hidden="true"></span> SIGNAL RUN <span class="edition">/ 01</span></div>
+      <div class="topbar-note"><span class="live-dot" aria-hidden="true"></span> WORKSHOP RUN <span class="edition">/ 01</span></div>
       <div class="topbar-right">ARCADE <span>·</span> 2026</div>
     </header>
 
     <section class="game-layout" aria-label="Signal Run game">
       <div class="game-column">
         <div class="scorebar" aria-label="Game statistics">
-          <div class="stat"><span class="stat-label">SCORE</span><strong id="score">0000</strong></div>
+          <div class="stat"><span class="stat-label">WATER SAVED</span><strong id="score">0000</strong></div>
           <div class="stat stat-center"><span class="stat-label">RUN STATUS</span><strong id="status">READY</strong></div>
           <div class="stat stat-right"><span class="stat-label">PERSONAL BEST</span><strong id="best">0000</strong></div>
         </div>
 
         <div class="stage-wrap">
-          <canvas id="game" width="960" height="540" aria-label="Game field: steer your courier, collect signal shards, and avoid the falling debris."></canvas>
+          <canvas id="game" width="960" height="540" aria-label="Workshop game field: steer the mechanic, catch clean water drops, and avoid falling bolts."></canvas>
           <div class="stage-vignette" aria-hidden="true"></div>
           <section class="screen" id="screen" aria-live="polite">
             <div class="screen-kicker"><span class="screen-line"></span><span id="screen-kicker">ARCADE TRANSMISSION / 01</span></div>
             <h1 id="screen-title">NIGHT<br><em>SHIFT.</em></h1>
-            <p id="screen-copy">The old relay is still out there.<br>Keep the signal alive.</p>
+            <p id="screen-copy">Clock's out. The workshop isn't.<br>Catch clean water and dodge loose bolts.</p>
             <div class="instructions-panel" id="instructions-panel" hidden>
-              <div><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd><span>STEER YOUR COURIER</span></div>
-              <div><span class="guide-icon shard-guide" aria-hidden="true"></span><span>COLLECT SHARDS <strong>+100</strong></span></div>
-              <div><span class="guide-icon debris-guide" aria-hidden="true"></span><span>AVOID THE DEBRIS</span></div>
-              <small>Touch players can steer with the left and right buttons below the field.</small>
+              <div><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd><span>MOVE THE MECHANIC</span></div>
+              <div><span class="guide-icon shard-guide" aria-hidden="true"></span><span>CATCH WATER <strong>+100</strong></span></div>
+              <div><span class="guide-icon debris-guide" aria-hidden="true"></span><span>DODGE LOOSE BOLTS</span></div>
+              <small>Touch players can steer with the left and right buttons below the workbench.</small>
             </div>
             <div class="menu-actions">
               <button class="primary-button" id="start-button" type="button"><span>START GAME</span><span aria-hidden="true">↗</span></button>
@@ -64,23 +64,23 @@
       </div>
 
       <aside class="side-panel">
-        <div class="panel-index">FIELD GUIDE <span>01</span></div>
-        <h2>Read the<br>weather.</h2>
-        <p class="panel-intro">The old relay is still out there. Keep it lit for as long as you can.</p>
+        <div class="panel-index">SHOP NOTES <span>01</span></div>
+        <h2>Mind the<br>pipes.</h2>
+        <p class="panel-intro">The reservoir is running over. Save the clean drops and stay clear of loose hardware.</p>
         <div class="legend">
-          <div class="legend-item"><span class="legend-icon shard-icon" aria-hidden="true"><i></i></span><div><strong>Signal shard</strong><small>+100 points</small></div></div>
-          <div class="legend-item"><span class="legend-icon debris-icon" aria-hidden="true"></span><div><strong>Sky debris</strong><small>One hit ends the run</small></div></div>
+          <div class="legend-item"><span class="legend-icon shard-icon" aria-hidden="true"><i></i></span><div><strong>Clean water</strong><small>+100 points</small></div></div>
+          <div class="legend-item"><span class="legend-icon debris-icon" aria-hidden="true"></span><div><strong>Loose bolt</strong><small>One hit ends the run</small></div></div>
         </div>
         <div class="route-card">
-          <div class="route-top"><span>ROUTE 07</span><span>ACTIVE</span></div>
+          <div class="route-top"><span>BAY 03 / MAIN LINE</span><span>FLOWING</span></div>
           <div class="route-track"><span></span><i></i><b></b><em></em></div>
-          <div class="route-bottom"><span>LOW ORBIT</span><span>UNKNOWN</span></div>
+          <div class="route-bottom"><span>RESERVOIR</span><span>WORKBENCH</span></div>
         </div>
-        <div class="panel-footer"><span>STAY IN THE LIGHT</span><span>✳</span></div>
+        <div class="panel-footer"><span>KEEP IT FLOWING</span><span>✳</span></div>
       </aside>
     </section>
 
-    <footer class="page-footer"><span>AN ARCADE STUDY IN KEEPING ON</span><span>MOVE LIGHTLY. LOOK UP.</span></footer>
+    <footer class="page-footer"><span>AFTER HOURS / BAY 03</span><span>CATCH THE DRIPS.</span></footer>
   </main>
 </body>
 </html>
