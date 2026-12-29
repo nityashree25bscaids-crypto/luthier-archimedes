@@ -28,10 +28,22 @@
           <canvas id="game" width="960" height="540" aria-label="Game field: steer your courier, collect signal shards, and avoid the falling debris."></canvas>
           <div class="stage-vignette" aria-hidden="true"></div>
           <section class="screen" id="screen" aria-live="polite">
-            <div class="screen-kicker"><span class="screen-line"></span><span id="screen-kicker">INCOMING TRANSMISSION</span></div>
-            <h1 id="screen-title">KEEP THE<br><em>SIGNAL ALIVE.</em></h1>
-            <p id="screen-copy">A quiet route through a very loud sky.<br>Collect shards. Don't get clipped.</p>
-            <button class="primary-button" id="start-button" type="button"><span>START RUN</span><span aria-hidden="true">↗</span></button>
+            <div class="screen-kicker"><span class="screen-line"></span><span id="screen-kicker">ARCADE TRANSMISSION / 01</span></div>
+            <h1 id="screen-title">NIGHT<br><em>SHIFT.</em></h1>
+            <p id="screen-copy">The old relay is still out there.<br>Keep the signal alive.</p>
+            <div class="instructions-panel" id="instructions-panel" hidden>
+              <div><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd><span>STEER YOUR COURIER</span></div>
+              <div><span class="guide-icon shard-guide" aria-hidden="true"></span><span>COLLECT SHARDS <strong>+100</strong></span></div>
+              <div><span class="guide-icon debris-guide" aria-hidden="true"></span><span>AVOID THE DEBRIS</span></div>
+              <small>Touch players can steer with the left and right buttons below the field.</small>
+            </div>
+            <div class="menu-actions">
+              <button class="primary-button" id="start-button" type="button"><span>START GAME</span><span aria-hidden="true">↗</span></button>
+              <div class="menu-options" id="menu-options">
+                <button class="menu-option" id="instructions-button" type="button"><span>01</span> INSTRUCTIONS <span aria-hidden="true">↗</span></button>
+                <button class="menu-option menu-exit" id="exit-button" type="button"><span>02</span> EXIT GAME <span aria-hidden="true">×</span></button>
+              </div>
+            </div>
             <div class="screen-foot"><span>FIELD NOTES</span><span>01 — 03</span></div>
           </section>
           <div class="pause-badge" id="pause-badge" hidden>PAUSED</div>

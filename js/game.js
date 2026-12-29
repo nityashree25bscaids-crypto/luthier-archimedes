@@ -9,6 +9,10 @@
   const screenTitle = document.querySelector('#screen-title');
   const screenCopy = document.querySelector('#screen-copy');
   const startButton = document.querySelector('#start-button');
+  const menuOptions = document.querySelector('#menu-options');
+  const instructionsPanel = document.querySelector('#instructions-panel');
+  const instructionsButton = document.querySelector('#instructions-button');
+  const exitButton = document.querySelector('#exit-button');
   const pauseButton = document.querySelector('#pause-button');
   const restartButton = document.querySelector('#restart-button');
   const pauseBadge = document.querySelector('#pause-badge');
@@ -18,6 +22,7 @@
   const keys = new Set();
   const pointer = { left: false, right: false };
   let state = 'ready';
+  let screenMode = 'menu';
   let score = 0;
   let best = Number(localStorage.getItem(storageKey)) || 0;
   let elapsed = 0;
@@ -275,6 +280,7 @@
     player.invulnerable = 0;
     scoreText.textContent = formatScore(score);
     state = 'running';
+    screenMode = 'playing';
     setStatus('IN FLIGHT');
     screen.classList.add('is-hidden');
     pauseBadge.hidden = true;
@@ -285,6 +291,7 @@
   function endRun() {
     if (state !== 'running') return;
     state = 'over';
+    screenMode = 'gameover';
     setStatus('SIGNAL LOST');
     pauseButton.disabled = true;
     if (score > best) {
@@ -296,8 +303,51 @@
     screenTitle.innerHTML = 'SIGNAL<br><em>LOST.</em>';
     screenCopy.innerHTML = `You brought back ${formatScore(score)} points.<br>The relay is waiting when you are.`;
     startButton.querySelector('span:first-child').textContent = 'RUN IT BACK';
+    menuOptions.hidden = true;
+    instructionsPanel.hidden = true;
     screen.classList.remove('is-hidden');
     pauseBadge.hidden = true;
+  }
+
+  function showMainMenu() {
+    state = 'ready';
+    screenMode = 'menu';
+    setStatus('READY');
+    screenKicker.textContent = 'ARCADE TRANSMISSION / 01';
+    screenTitle.innerHTML = 'NIGHT<br><em>SHIFT.</em>';
+    screenCopy.innerHTML = 'The old relay is still out there.<br>Keep the signal alive.';
+    startButton.querySelector('span:first-child').textContent = 'START GAME';
+    menuOptions.hidden = false;
+    instructionsPanel.hidden = true;
+    screen.classList.remove('is-hidden');
+  }
+
+  function showInstructions() {
+    screenMode = 'instructions';
+    screenKicker.textContent = 'FIELD GUIDE / 01';
+    screenTitle.innerHTML = 'FLIGHT<br><em>NOTES.</em>';
+    screenCopy.textContent = 'A few things to know before takeoff.';
+    startButton.querySelector('span:first-child').textContent = 'BACK TO MENU';
+    menuOptions.hidden = true;
+    instructionsPanel.hidden = false;
+  }
+
+  function showExitMessage() {
+    screenMode = 'exit';
+    screenKicker.textContent = 'TRANSMISSION COMPLETE';
+    screenTitle.innerHTML = 'FLY<br><em>WELL.</em>';
+    screenCopy.textContent = 'You can close this tab to leave the game.';
+    startButton.querySelector('span:first-child').textContent = 'BACK TO MENU';
+    menuOptions.hidden = true;
+    instructionsPanel.hidden = true;
+  }
+
+  function handlePrimaryAction() {
+    if (screenMode === 'instructions' || screenMode === 'exit') {
+      showMainMenu();
+      return;
+    }
+    beginRun();
   }
 
   function togglePause() {
@@ -314,14 +364,16 @@
     }
   }
 
-  startButton.addEventListener('click', beginRun);
+  startButton.addEventListener('click', handlePrimaryAction);
+  instructionsButton.addEventListener('click', showInstructions);
+  exitButton.addEventListener('click', showExitMessage);
   restartButton.addEventListener('click', beginRun);
   pauseButton.addEventListener('click', togglePause);
   window.addEventListener('keydown', event => {
     if (['ArrowLeft', 'ArrowRight', ' '].includes(event.key)) event.preventDefault();
     keys.add(event.key);
     if (event.key === 'Escape' || event.key.toLowerCase() === 'p') togglePause();
-    if (event.key === ' ' && state !== 'running' && state !== 'paused') beginRun();
+    if (event.key === ' ' && state !== 'running' && state !== 'paused') handlePrimaryAction();
   });
   window.addEventListener('keyup', event => keys.delete(event.key));
   window.addEventListener('blur', () => {

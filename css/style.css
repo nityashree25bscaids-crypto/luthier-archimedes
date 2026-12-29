@@ -55,6 +55,22 @@ button { font: inherit; }
 .primary-button { display: inline-flex; align-items: center; gap: 26px; border: 0; padding: 13px 15px; color: #17201c; background: var(--lime); font: 500 10px var(--mono); letter-spacing: .6px; cursor: pointer; transition: background .2s, transform .2s; }
 .primary-button:hover { background: #e5ffa0; transform: translateY(-2px); }
 .primary-button span:last-child { font-size: 15px; }
+.menu-actions { display: grid; justify-items: start; gap: 12px; }
+.menu-options { display: flex; gap: 22px; }
+.menu-option { display: inline-flex; align-items: center; gap: 7px; padding: 5px 0; border: 0; color: #c1ccc4; background: transparent; font: 9px var(--mono); letter-spacing: .5px; cursor: pointer; }
+.menu-option span:first-child { color: var(--muted); font-size: 8px; }
+.menu-option span:last-child { color: var(--lime); font-size: 13px; }
+.menu-option:hover { color: var(--lime); }
+.menu-option.menu-exit span:last-child { color: var(--orange); font-size: 17px; }
+.instructions-panel { display: grid; gap: 11px; margin: -7px 0 17px; color: #d3ddd4; font: 9px var(--mono); letter-spacing: .2px; }
+.instructions-panel[hidden] { display: none; }
+.instructions-panel > div { display: flex; align-items: center; gap: 8px; }
+.instructions-panel > div > span:last-child { display: flex; align-items: center; gap: 7px; }
+.instructions-panel strong { color: var(--lime); font-weight: 500; }
+.instructions-panel small { max-width: 290px; color: var(--muted); font: 9px/1.6 var(--display); }
+.guide-icon { display: inline-block; flex: 0 0 11px; width: 11px; height: 11px; }
+.shard-guide { border: 1px solid var(--lime); transform: rotate(45deg) scale(.8); }
+.debris-guide { background: var(--orange); clip-path: polygon(20% 0, 86% 12%, 100% 58%, 68% 100%, 10% 78%, 0 30%); }
 .screen-foot { position: absolute; bottom: 15px; left: 9%; right: 9%; display: flex; justify-content: space-between; color: rgba(229, 238, 231, .43); font-size: 8px; }
 .pause-badge { position: absolute; top: 18px; right: 18px; border: 1px solid rgba(215, 244, 124, .5); padding: 8px 11px; color: var(--lime); background: rgba(11, 18, 19, .78); font: 10px var(--mono); letter-spacing: 1px; }
 .pause-badge[hidden] { display: none; }
@@ -123,6 +139,11 @@ kbd { display: inline-grid; place-items: center; min-width: 17px; height: 18px; 
   .screen h1 { margin: 10px 0 7px; font-size: clamp(28px, 9vw, 39px); }
   .screen p { max-width: 240px; margin-bottom: 12px; font-size: 10px; }
   .screen-kicker { font-size: 8px; }
+  .menu-actions { gap: 7px; }
+  .menu-options { gap: 16px; }
+  .menu-option { font-size: 8px; }
+  .instructions-panel { gap: 7px; margin: -3px 0 10px; font-size: 8px; }
+  .instructions-panel small { max-width: 235px; font-size: 8px; }
   .primary-button { padding: 10px 12px; gap: 15px; font-size: 9px; }
   .screen-foot { left: 7%; right: 7%; bottom: 9px; font-size: 7px; }
   .control-row { min-height: 55px; padding: 0 8px; }
