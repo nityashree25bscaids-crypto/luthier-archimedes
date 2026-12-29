@@ -112,6 +112,11 @@
   ];
   let pipeTiles = Array(9).fill(null);
   let pipeButtons = Array(9).fill(null);
+  let pipeObstacles = new Set();
+  let pipeBarrier = null;
+  let routeElapsed = 0;
+  const pipeBarrierPeriod = 6;
+  const pipeBarrierOpenDuration = 2.2;
   let pipeTurnLimit = 0;
   let pipeTurnsRemaining = 0;
   const player = { x: W / 2, y: H - 74, radius: 17, speed: 390, invulnerable: 0 };
@@ -293,7 +298,13 @@
     return ports.filter(port => port !== entryPort);
   }
 
-  function tracePipeRoute() {
+  function isPipeBarrierBlocking(fromIndex, direction, toIndex) {
+    if (!pipeBarrier || pipeBarrier.open) return false;
+    return (pipeBarrier.fromIndex === fromIndex && pipeBarrier.direction === direction)
+      || (pipeBarrier.fromIndex === toIndex && pipeBarrier.direction === pipeOpposites[direction]);
+  }
+
+  function tracePipeRoute(ignoreBarrier = false) {
     const connected = new Set();
     if (!pipeTiles[0] || !getPipePorts(pipeTiles[0]).includes('w')) return connected;
     const queue = [{ index: 0, entryPort: 'w' }];
@@ -309,6 +320,7 @@
         const nextColumn = column + columnOffset;
         if (nextRow < 0 || nextRow >= 3 || nextColumn < 0 || nextColumn >= 3) continue;
         const nextIndex = nextRow * 3 + nextColumn;
+        if (!ignoreBarrier && isPipeBarrierBlocking(index, direction, nextIndex)) continue;
         const nextEntry = pipeOpposites[direction];
         const visitKey = `${nextIndex}:${nextEntry}`;
         if (!pipeTiles[nextIndex] || visited.has(visitKey)) continue;
@@ -328,6 +340,13 @@
   function rotatePipe(index, direction = 1) {
     if (state !== 'puzzling' || !pipeTiles[index] || pipeTiles[index].type === 'crossover' || pipeTurnsRemaining <= 0) return;
     const tile = pipeTiles[index];
+    if (tile.tensioned) {
+      tile.tensioned = false;
+      pipeTurnsRemaining -= 1;
+      playSound('pipe-turn');
+      updatePipePuzzle();
+      return;
+    }
     tile.rotation = (tile.rotation + direction + 4) % 4;
     pipeTurnsRemaining -= 1;
     playSound('pipe-turn');
@@ -339,11 +358,16 @@
     state = 'puzzling';
     screenMode = 'pipePuzzle';
     routeRemaining = routeDuration;
+    routeElapsed = 0;
+    if (pipeBarrier) pipeBarrier.open = true;
     pipeReset.textContent = 'RESET';
     setStatus('ROUTING');
     updateLevelHud();
     pipeTiles.forEach(tile => {
-      if (tile) tile.rotation = tile.startRotation;
+      if (tile) {
+        tile.rotation = tile.startRotation;
+        tile.tensioned = tile.startTensioned;
+      }
     });
     pipeTurnsRemaining = pipeTurnLimit;
     updatePipePuzzle();
@@ -358,27 +382,35 @@
       button.dataset.ports = ports.join(' ');
       button.dataset.kind = tile.type;
       button.dataset.rotation = String(tile.rotation);
+      button.dataset.tensioned = String(tile.tensioned);
+      button.dataset.barrier = pipeBarrier && pipeBarrier.fromIndex === index ? pipeBarrier.direction : '';
+      button.dataset.barrierOpen = String(Boolean(pipeBarrier && pipeBarrier.open));
       const flowDirection = tile.type === 'valve'
         ? pipeDirections[(pipeDirections.indexOf(tile.baseFlowPort) + tile.rotation) % 4]
         : null;
       const flowGlyphs = { n: '↑', e: '→', s: '↓', w: '←' };
       button.querySelector('.pipe-core').setAttribute('data-flow-glyph', flowGlyphs[flowDirection] || '');
       button.classList.toggle('is-connected', connected.has(index));
-      button.disabled = pipeTurnsRemaining <= 0;
+      button.classList.toggle('is-tensioned', tile.tensioned);
       const role = tile.isDecoy ? 'decoy ' : '';
       const valveFlow = flowDirection ? `, flow arrow ${flowGlyphs[flowDirection]}` : '';
+      const stringStatus = tile.tensioned ? ', held by a tension string; rotate once to release' : '';
+      const barrierStatus = pipeBarrier && pipeBarrier.fromIndex === index ? `, moving barrier ${pipeBarrier.open ? 'open' : 'closed'}` : '';
       button.setAttribute('aria-label', tile.type === 'crossover'
         ? `${role}Crossover fitting, horizontal and vertical channels stay separate.`
-        : `${role}${tile.label} fitting, ports ${ports.join(' and ')}${valveFlow}. Activate to rotate.`);
+        : `${role}${tile.label} fitting, ports ${ports.join(' and ')}${valveFlow}${stringStatus}${barrierStatus}. Activate to rotate.`);
       button.disabled = state !== 'puzzling' || pipeTurnsRemaining <= 0 || tile.type === 'crossover';
     });
     pipeTurns.textContent = `TURNS ${String(pipeTurnsRemaining).padStart(2, '0')}`;
     pipeReset.disabled = state === 'puzzling' && pipeTurnsRemaining === pipeTurnLimit;
     pipePuzzle.classList.toggle('is-low-turns', pipeTurnsRemaining <= 3);
     pipeProgress.textContent = `${connected.size} / ${pipeTiles.filter(Boolean).length} CONNECTED`;
+    const waitingForBarrier = pipeBarrier && !pipeBarrier.open && hasPipeConnection(tracePipeRoute(true));
     if (hasPipeConnection(connected)) {
       pipeFeedback.textContent = 'Route complete. Starting the pumps.';
       completePipePuzzle();
+    } else if (waitingForBarrier) {
+      pipeFeedback.textContent = 'The moving barrier is closed. Hold the route until it opens.';
     } else if (connected.size) {
       pipeFeedback.textContent = 'Good. Extend the highlighted route to the drain.';
     } else if (pipeTurnsRemaining === 0) {
@@ -391,6 +423,9 @@
   function buildPipePuzzle() {
     pipeTiles = Array(9).fill(null);
     pipeButtons = Array(9).fill(null);
+    pipeObstacles = new Set();
+    pipeBarrier = null;
+    routeElapsed = 0;
     const routeLayout = pipeRouteLayouts[Math.min(currentLevel - 1, pipeRouteLayouts.length - 1)];
     const straightPathIndexes = [];
     routeLayout.forEach((cellIndex, pathIndex) => {
@@ -407,6 +442,11 @@
     if (teePathIndex === valvePathIndex || teePathIndex === crossoverPathIndex) {
       teePathIndex = routeLayout.findIndex((_, pathIndex) => pathIndex > 0 && pathIndex < routeLayout.length - 1 && pathIndex !== valvePathIndex && pathIndex !== crossoverPathIndex);
     }
+    const tensionTarget = currentLevel >= 2 ? Math.min(1 + Math.floor((currentLevel - 2) / 2), routeLayout.length - 2) : 0;
+    const tensionPathIndexes = [];
+    for (let pathIndex = 1; pathIndex < routeLayout.length - 1 && tensionPathIndexes.length < tensionTarget; pathIndex += 1) {
+      if (pathIndex !== crossoverPathIndex) tensionPathIndexes.push(pathIndex);
+    }
     routeLayout.forEach((cellIndex, pathIndex) => {
       const previousIndex = pathIndex === 0 ? null : routeLayout[pathIndex - 1];
       const nextIndex = pathIndex === routeLayout.length - 1 ? null : routeLayout[pathIndex + 1];
@@ -416,11 +456,14 @@
         : pathIndex === crossoverPathIndex ? 'crossover'
           : pathIndex === teePathIndex ? 'tee' : 'auto';
       const tile = createPipeTile([incoming, outgoing], kind, outgoing);
-      tile.rotation = (tile.solutionRotation + 1 + Math.floor(Math.random() * 2)) % 4;
+      const scrambleTurns = 1 + Math.floor(Math.random() * 2);
+      tile.rotation = (tile.solutionRotation - scrambleTurns + 4) % 4;
+      tile.tensioned = tensionPathIndexes.includes(pathIndex);
       pipeTiles[cellIndex] = tile;
     });
     const availableCells = pipeTiles.map((tile, index) => tile ? null : index).filter(index => index !== null);
-    const decoyCount = Math.min(Math.floor(currentLevel / 2), availableCells.length);
+    const obstacleCount = Math.min(Math.floor(currentLevel / 4), availableCells.length);
+    const decoyCount = Math.min(Math.floor(currentLevel / 2), Math.max(0, availableCells.length - obstacleCount));
     for (let decoy = 0; decoy < decoyCount; decoy += 1) {
       const availableIndex = Math.floor(Math.random() * availableCells.length);
       const cellIndex = availableCells.splice(availableIndex, 1)[0];
@@ -434,23 +477,43 @@
       tile.rotation = Math.floor(Math.random() * 4);
       pipeTiles[cellIndex] = tile;
     }
+    const obstacleCells = pipeTiles.map((tile, index) => tile ? null : index).filter(index => index !== null);
+    for (let obstacle = 0; obstacle < obstacleCount && obstacleCells.length; obstacle += 1) {
+      const obstacleIndex = Math.floor(Math.random() * obstacleCells.length);
+      pipeObstacles.add(obstacleCells.splice(obstacleIndex, 1)[0]);
+    }
+    if (currentLevel >= 3 && routeLayout.length > 3) {
+      const barrierPathIndex = Math.floor((routeLayout.length - 1) / 2);
+      const barrierFromIndex = routeLayout[barrierPathIndex];
+      pipeBarrier = {
+        fromIndex: barrierFromIndex,
+        direction: getPipeMovement(barrierFromIndex, routeLayout[barrierPathIndex + 1]),
+        open: true
+      };
+    }
     let inletAttempts = 0;
     while (getPipePorts(pipeTiles[0]).includes('w') && inletAttempts < 4) {
       pipeTiles[0].rotation = (pipeTiles[0].rotation + 1) % 4;
       inletAttempts += 1;
     }
     pipeTiles.forEach(tile => {
-      if (tile) tile.startRotation = tile.rotation;
+      if (tile) {
+        tile.startRotation = tile.rotation;
+        tile.startTensioned = Boolean(tile.tensioned);
+      }
     });
     const movableRouteTiles = routeLayout.length - (crossoverPathIndex >= 0 ? 1 : 0);
-    pipeTurnLimit = (movableRouteTiles + decoyCount) * 2;
+    pipeTurnLimit = (movableRouteTiles + decoyCount) * 2 + tensionPathIndexes.length;
     pipeTurnsRemaining = pipeTurnLimit;
     pipePuzzleLevel.textContent = formatLevel(currentLevel);
     const challengeTypes = [];
     if (currentLevel >= 3) challengeTypes.push('tee junctions');
     if (currentLevel >= 5) challengeTypes.push('one-way valves');
     if (currentLevel >= 7) challengeTypes.push('isolated crossovers');
+    if (tensionPathIndexes.length) challengeTypes.push('tension strings');
+    if (pipeBarrier) challengeTypes.push('a timed moving barrier');
     if (decoyCount) challengeTypes.push(`${decoyCount} dead-end decoys`);
+    if (obstacleCount) challengeTypes.push(`${obstacleCount} fixed gear${obstacleCount > 1 ? 's' : ''}`);
     pipePuzzleCopy.textContent = challengeTypes.length
       ? `Connect the inlet to the drain. Watch for ${challengeTypes.join(', ')}.`
       : 'Connect the inlet to the drain. You have a limited number of fitting turns.';
@@ -459,8 +522,16 @@
       const tile = pipeTiles[index];
       if (!tile) {
         const emptyCell = document.createElement('div');
-        emptyCell.className = 'pipe-empty';
-        emptyCell.setAttribute('aria-hidden', 'true');
+        emptyCell.dataset.pipeIndex = String(index);
+        if (pipeObstacles.has(index)) {
+          emptyCell.className = 'pipe-obstacle';
+          emptyCell.setAttribute('role', 'img');
+          emptyCell.setAttribute('aria-label', 'Fixed mechanical gear blocks this cell');
+          emptyCell.textContent = '⚙';
+        } else {
+          emptyCell.className = 'pipe-empty';
+          emptyCell.setAttribute('aria-hidden', 'true');
+        }
         pipeGrid.appendChild(emptyCell);
         continue;
       }
@@ -470,7 +541,7 @@
       if (index === 0) cell.classList.add('is-source');
       if (index === 8) cell.classList.add('is-drain');
       cell.dataset.pipeIndex = String(index);
-      cell.innerHTML = '<span class="pipe-arm north"></span><span class="pipe-arm east"></span><span class="pipe-arm south"></span><span class="pipe-arm west"></span><span class="pipe-core" data-flow-glyph=""></span>';
+      cell.innerHTML = '<span class="pipe-arm north"></span><span class="pipe-arm east"></span><span class="pipe-arm south"></span><span class="pipe-arm west"></span><span class="pipe-string"></span><span class="pipe-barrier"></span><span class="pipe-core" data-flow-glyph=""></span>';
       cell.addEventListener('click', () => rotatePipe(index));
       cell.addEventListener('keydown', event => {
         if (['ArrowLeft', 'ArrowDown'].includes(event.key)) {
@@ -1099,10 +1170,17 @@
   }
 
   function updatePipeTimer(delta) {
+    routeElapsed += delta;
+    const barrierWasOpen = pipeBarrier ? pipeBarrier.open : false;
+    if (pipeBarrier) pipeBarrier.open = routeElapsed % pipeBarrierPeriod < pipeBarrierOpenDuration;
     routeRemaining = Math.max(0, routeRemaining - delta);
     if (routeRemaining <= 0.001) {
       expirePipeRoute();
       return;
+    }
+    if (pipeBarrier && pipeBarrier.open !== barrierWasOpen) {
+      updatePipePuzzle();
+      if (state !== 'puzzling') return;
     }
     updateLevelHud();
   }
